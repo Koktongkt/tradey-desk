@@ -24,7 +24,6 @@ from earnings_identity_acquisition import acquire_identity_captures, identity_ac
 ROOT=Path(__file__).resolve().parent
 from runtime_paths import hermes_cli
 HERMES_BIN=hermes_cli()
-_run_config_command=subprocess.run
 EXECUTION_FRESHNESS_RESERVE_MINUTES = 10
 SYNTHESIS_NONE_REASONS={"earnings_timestamp_unverified","earnings_blackout","evidence_insufficient","catalyst_stale","policy_constraints_unmet","no_fresh_setup"}
 RETRIEVAL_DIAGNOSTIC_REASONS={"source_fetch_timeout","source_fetch_failed","source_http_forbidden","source_rate_limited","source_upstream_error","source_connection_failed","source_deadline_exhausted","source_url_mismatch","bundle_rescue_unavailable"}
@@ -451,20 +450,17 @@ def synthesis_none_reason(candidate:dict[str,Any])->str:
     return reason if reason in SYNTHESIS_NONE_REASONS else "evidence_insufficient"
 
 
-def load_configured_default_model(run:Callable[...,Any]=_run_config_command)->tuple[str,str]:
-    """Resolve the active Hermes default provider/model and fail closed."""
+def load_configured_default_model()->tuple[str,str]:
+    """Read Tradey's radar_model, never the Hermes default (legacy helper name)."""
     try:
-        result=run(
-            [HERMES_BIN,"config","get","model","--json"],capture_output=True,text=True,
-            timeout=10,cwd=ROOT,
-        )
-        config=json.loads(result.stdout) if result.returncode==0 else None
-    except (OSError,subprocess.TimeoutExpired,json.JSONDecodeError) as error:
+        config=json.loads((ROOT/"autonomy_config.json").read_text())
+    except (OSError,ValueError) as error:
         raise ResearchFailure("research_model_configuration_unavailable") from error
-    if not isinstance(config,dict):
+    identity=config.get("radar_model") if isinstance(config,dict) else None
+    if not isinstance(identity,dict) or set(identity)!={"provider","model"}:
         raise ResearchFailure("research_model_configuration_unavailable")
-    provider=config.get("provider")
-    model=config.get("default")
+    provider=identity.get("provider")
+    model=identity.get("model")
     if (
         not isinstance(provider,str)
         or re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:/-]{0,200}",provider) is None
@@ -477,14 +473,14 @@ def load_configured_default_model(run:Callable[...,Any]=_run_config_command)->tu
 
 @lru_cache(maxsize=1)
 def configured_default_model()->tuple[str,str]:
-    """Pin one default identity per radar process; the next run reloads it."""
+    """Cache the Tradey research pin per process; retain this name for callers."""
     return load_configured_default_model()
 
 
 def research_subprocess_command(
     toolset:str,max_turns:int,run_budget:int,
 )->list[str]:
-    """Build a command pinned to the default identity resolved for this run."""
+    """Build a research-only command with Tradey's explicit provider/model."""
     provider,model=configured_default_model()
     command=[
         HERMES_BIN,"chat","-Q","--source","tool",

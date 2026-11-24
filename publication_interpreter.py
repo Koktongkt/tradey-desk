@@ -263,8 +263,8 @@ def interpret_publications(pages: list[dict], *, deadline: float,
     runner(command, *, input: bytes, deadline: float) must implement the bounded
     supervisor contract. Use run_publication_process for real subprocesses; mocks
     may return CompletedProcess with bytes or str stdout. The factory must resolve
-    research_subprocess_command('bot_room', max_turns=1, run_budget=45), without
-    replacing configured defaults. Both dependencies are trusted caller code.
+    research_subprocess_command('bot_room', max_turns=1, run_budget=45), preserving
+    Tradey's radar_model pin. Both dependencies are trusted caller code.
     """
     if not isinstance(now, datetime) or now.tzinfo is None or now.utcoffset() is None:
         raise ValueError('now must be timezone-aware')

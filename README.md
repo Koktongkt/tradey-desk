@@ -129,6 +129,37 @@ Discovery's search-only toolset, two model turns, advisory `--run-budget 130`,
 are unchanged. More result capacity is not a demonstrated qualification gain;
 compare actual tool-call counts, sourceable candidates and stage latency after release.
 
+## Research provider/model pin
+
+`autonomy_config.json` owns a separate `radar_model` identity:
+
+```json
+"radar_model": {"provider": "openai-codex", "model": "gpt-6.2-sol"}
+```
+
+`openai-codex` is the ChatGPT/Codex OAuth provider, not the OpenAI API
+provider. Premarket/radar passes this exact pair explicitly to every research
+reasoning subprocess: legacy search discovery, the discovery-v2 tool-free
+selector, focused search (including its child-local wrapper), candidate
+synthesis, web bundle rescue, and tool-free publication interpretation/recovery.
+All use `alpha_radar.research_subprocess_command`; turns, toolsets and budgets
+are unchanged. The identity is cached on first use for that radar process; a
+new process reloads it. The historical `configured_default_model` and
+`load_configured_default_model` helper names remain for existing callers and
+fixtures, but now refer **only to this application-owned pin**. They do not
+query `hermes config` or fall back to Hermes defaults. Missing/unreadable JSON,
+a missing identity, extra identity keys or invalid provider/model tokens fail
+closed with `research_model_configuration_unavailable` before model launch.
+
+This key does not change `research_model` (the independent DeepSeek reviewer),
+`review_model` (the independent GLM reviewer), `orchestrator_model`, broker
+transport, trading policy, or Hermes configuration. Non-reasoning collection,
+extraction, URL/date acquisition and market-data workers still use their
+existing provider/runtime configuration; this pin does not select their search
+or extraction service. Watchdog/reviewer processes are outside its scope.
+Offline command tests do not prove live authentication, model availability or
+focused-search receipt/handoff success.
+
 ## Adaptive research budgets
 
 Premarket/radar uses a **960-second absolute active research deadline** and a

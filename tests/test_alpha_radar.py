@@ -103,7 +103,7 @@ def _isolate_model_config(self):
     alpha_radar.configured_default_model.cache_clear()
     self.addCleanup(alpha_radar.configured_default_model.cache_clear)
     if self._testMethodName.startswith('test_configured_default_model_'):
-        return  # These methods exercise the real loader with explicit fake runners.
+        return  # These methods exercise the real application-config loader.
     loader = patch.object(alpha_radar, 'load_configured_default_model', return_value=('fixture-provider', 'fixture-model'))
     self.addCleanup(loader.stop)
     loader.start()
@@ -140,28 +140,42 @@ class AlphaRadarTests(unittest.TestCase):
         marker=[line for line in result.stdout.splitlines() if line.startswith("EFFECTIVE_TOOLS=")]
         self.assertEqual(marker,["EFFECTIVE_TOOLS=[]"])
 
-    def test_entire_research_reasoning_plane_follows_configured_default(self):
-        with patch.object(alpha_radar,"configured_default_model",return_value=("future-provider","future/model")):
+    def test_configured_default_model_pins_entire_research_plane_without_hermes_lookup(self):
+        path = alpha_radar.ROOT / 'autonomy_config.json'
+        cfg = json.loads(path.read_text())
+        cfg['radar_model'] = {'provider': 'openai-codex', 'model': 'gpt-6.2-sol'}
+        path.write_text(json.dumps(cfg))
+        # A different Hermes default must neither select the identity nor require
+        # a config CLI subprocess. These are the real shared command builders.
+        with patch.object(alpha_radar.subprocess, 'Popen') as lookup:
+            child = lookup.return_value.__enter__.return_value
+            child.communicate.return_value = (json.dumps({'provider':'anthropic','default':'other-model'}), '')
+            child.poll.return_value = 0
             commands = [
                 alpha_radar.discovery_command(),
+                alpha_radar.research_command(),
                 alpha_radar.synthesis_command(),
                 alpha_radar.focused_retrieval_command(),
-                alpha_radar.research_subprocess_command("web", max_turns=2, run_budget=45),
+                alpha_radar.research_subprocess_command('web', max_turns=2, run_budget=45),
+                alpha_radar.research_subprocess_command('bot_room', max_turns=1, run_budget=45),
             ]
+            from focused_capture import focused_command
+            commands.append(focused_command(alpha_radar.focused_retrieval_command(),
+                                            wrapper=Path(alpha_radar.__file__).with_name('focused_search_wrapper.py')))
         for command in commands:
-            self.assertEqual(command[command.index("--provider") + 1], "future-provider")
-            self.assertEqual(command[command.index("-m") + 1], "future/model")
-        source = (alpha_radar.ROOT / "alpha_radar.py").read_text()
-        self.assertNotIn('RESEARCH_MODEL="gpt-5.6-sol"',source)
-        self.assertNotIn('RESEARCH_PROVIDER="openai-codex"',source)
+            self.assertEqual(command[command.index('--provider') + 1], 'openai-codex')
+            self.assertEqual(command[command.index('-m') + 1], 'gpt-6.2-sol')
+        lookup.assert_not_called()
 
-    def test_configured_default_model_is_read_through_hermes_cli(self):
-        run=Mock(return_value=subprocess.CompletedProcess(
-            [],0,json.dumps({"provider":"future-provider","default":"future/model"})+"\n","",
-        ))
-        self.assertEqual(alpha_radar.load_configured_default_model(run=run),("future-provider","future/model"))
-        run.assert_called_once()
-        self.assertEqual(run.call_args.args[0][-3:],["get","model","--json"])
+    def test_configured_default_model_is_explicit_in_application_config(self):
+        cfg = json.loads((alpha_radar.ROOT / 'autonomy_config.json').read_text())
+        self.assertEqual(cfg.get('radar_model'), {'provider':'openai-codex','model':'gpt-6.2-sol'})
+        self.assertEqual(alpha_radar.load_configured_default_model(), ('openai-codex','gpt-6.2-sol'))
+        self.assertEqual(cfg['research_model'], {'provider':'nous','model':'deepseek/deepseek-v4.1-flash',
+                                                'checkpoint':'DeepSeek-V4.1-Flash'})
+        self.assertEqual(cfg['review_model'], {'provider':'nous','model':'z-ai/glm-5.3-flash',
+                                              'checkpoint':'GLM-5.3-Flash'})
+        self.assertEqual(cfg['orchestrator_model'], {'provider':'openai-codex','model':'gpt-5.6-sol'})
 
     def test_configured_default_model_is_cached_once_per_radar_process(self):
         alpha_radar.configured_default_model.cache_clear()
@@ -179,18 +193,30 @@ class AlphaRadarTests(unittest.TestCase):
             alpha_radar.configured_default_model.cache_clear()
 
     def test_configured_default_model_lookup_fails_closed(self):
-        failures=(
-            Mock(return_value=subprocess.CompletedProcess([],1,"","unavailable")),
-            Mock(return_value=subprocess.CompletedProcess([],0,"not-json","")),
-            Mock(return_value=subprocess.CompletedProcess([],0,json.dumps({"provider":"openai-codex"}),"")),
-            Mock(side_effect=OSError("missing")),
-            Mock(side_effect=subprocess.TimeoutExpired(["hermes"],10)),
-        )
-        for run in failures:
-            with self.subTest(run=run):
-                with self.assertRaises(alpha_radar.ResearchFailure) as ctx:
-                    alpha_radar.load_configured_default_model(run=run)
-                self.assertEqual(ctx.exception.code,"research_model_configuration_unavailable")
+        path = alpha_radar.ROOT / 'autonomy_config.json'
+        valid = {'provider':'openai-codex','model':'gpt-6.2-sol'}
+        invalid = [None, False, [], '', {}, {'provider':'openai-codex'},
+                   {'model':'gpt-6.2-sol'}, {**valid,'provider':None},
+                   {**valid,'model':False}, {**valid,'provider':' openai-codex'},
+                   {**valid,'model':'gpt-6.2-sol\n'}, {**valid,'model':'-m'},
+                   {**valid,'model':'x'*202}, {**valid,'default':'other-model'}]
+        # Each failed builder must refuse before any CLI launch and must not
+        # cache an invalid identity or fall back to Hermes defaults/reviewers.
+        with patch.object(alpha_radar.subprocess, 'Popen', side_effect=AssertionError('launch forbidden')) as launch:
+            for raw in [None, 'not-json', '[]', '{}', *[json.dumps({'radar_model':value}) for value in invalid]]:
+                with self.subTest(config=raw):
+                    alpha_radar.configured_default_model.cache_clear()
+                    if raw is None:
+                        path.unlink(missing_ok=True)
+                    else:
+                        path.write_text(raw)
+                    with self.assertRaises(alpha_radar.ResearchFailure) as ctx:
+                        alpha_radar.discovery_command()
+                    self.assertEqual(ctx.exception.code, 'research_model_configuration_unavailable')
+                    self.assertEqual(alpha_radar.configured_default_model.cache_info().currsize, 0)
+            launch.assert_not_called()
+        path.write_text(json.dumps({'radar_model':valid}))
+        self.assertEqual(alpha_radar.configured_default_model(), ('openai-codex','gpt-6.2-sol'))
 
     def test_scout_prompt_discovery_contract(self):
         cases = (

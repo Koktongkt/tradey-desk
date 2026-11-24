@@ -38,6 +38,10 @@
     "inverse_etf"
   ],
   "kill_switch_path": "KILL_SWITCH",
+  "radar_model": {
+    "provider": "openai-codex",
+    "model": "gpt-6.2-sol"
+  },
   "research_model": {
     "provider": "nous",
     "model": "deepseek/deepseek-v4.1-flash",
