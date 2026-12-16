@@ -181,6 +181,8 @@ async def complete_open_orders(a:Alpaca)->list[dict[str,Any]]:
 
 
 async def operation(a:Alpaca,op:str,p:dict[str,Any])->Any:
+    if op in {"exit_snapshot","reprice_exit","exit_fallback"}:
+        return await exit_operation(a,op,p)
     if op=="portfolio":
         now=datetime.now(timezone.utc)
         account,positions,spy_snapshot=await asyncio.gather(
@@ -381,6 +383,97 @@ async def operation(a:Alpaca,op:str,p:dict[str,Any])->Any:
                     if sc is not None and pc is not None:prices[str(h)]=float(sc);spy_prices[str(h)]=float(pc)
             if prices:out.append({"candidate_id":c.get("candidate_id"),"symbol":symbol,"researched_at":c["researched_at"],"entry_price":float(c["price"]),"spy_entry":float(c["spy_price"]),"prices":prices,"spy_prices":spy_prices,"traded":bool(c.get("traded"))})
         return out
+    raise RuntimeError("unknown operation")
+
+# --- Mechanical exit operations (exit_engine only) -------------------------
+EXIT_ORDER_FIELDS=("id","client_order_id","symbol","side","qty","filled_qty","filled_avg_price","status",
+                   "type","order_type","limit_price","stop_price","replaces","replaced_by","order_class","position_intent")
+EXIT_LIVE={"new","accepted","held","partially_filled"}
+EXIT_TERMINAL={"canceled","cancelled","expired","rejected","replaced","done_for_day"}
+
+def exit_order(raw:Any)->dict[str,Any]|None:
+    o=normalize_readback(raw)
+    if not isinstance(o,dict) or not o.get("id") or "error" in o:return None
+    return {k:(None if o.get(k) is None else str(o.get(k))) for k in EXIT_ORDER_FIELDS}
+
+def _exit_ref(value:Any)->str:
+    if not isinstance(value,str) or not value or len(value)>128 or not re.fullmatch(r"[A-Za-z0-9._:-]+",value):
+        raise RuntimeError("exit_payload_invalid")
+    return value
+
+def _exit_price(value:Any)->str:
+    number=finite_number(value,positive=True)
+    if number is None or not re.fullmatch(r"\d+(\.\d{1,2})?",str(value)):raise RuntimeError("exit_payload_invalid")
+    return str(value)
+
+def _exit_quantity(positions:Any,symbol:str)->str|None:
+    rows=[r for r in listish(positions) if isinstance(r,dict) and str(r.get("symbol") or "").upper()==symbol]
+    return str(rows[0].get("qty")) if len(rows)==1 else None
+
+async def exit_operation(a:Alpaca,op:str,p:dict[str,Any])->Any:
+    if op=="exit_snapshot":
+        symbols=p.get("symbols")
+        if not isinstance(symbols,list) or not 0<len(symbols)<=20 or any(not isinstance(s,str) or not re.fullmatch(r"[A-Z]{1,6}",s) for s in symbols):
+            raise RuntimeError("exit_payload_invalid")
+        ny=ZoneInfo("America/New_York"); today=datetime.now(timezone.utc).astimezone(ny).date()
+        try:start=datetime.fromisoformat(str(p.get("calendar_start"))).date()
+        except ValueError as error:raise RuntimeError("exit_payload_invalid") from error
+        if not today-timedelta(days=120)<=start<=today:raise RuntimeError("exit_payload_invalid")
+        positions,orders,calendar,*quotes=await asyncio.gather(
+            a.call("get_all_positions"),complete_open_orders(a),
+            a.call("get_calendar",{"start":start.isoformat(),"end":(today+timedelta(days=14)).isoformat(),"date_type":"TRADING"}),
+            *(a.call("get_stock_latest_quote",latest_quote_request(s)) for s in symbols))
+        out={}
+        for s,quote in zip(symbols,quotes):
+            q=symbol_mapping(quote,s) or first_dict(quote)
+            out[s]={"bid":q.get("bid_price") or q.get("bp") or q.get("bid"),"ask":q.get("ask_price") or q.get("ap") or q.get("ask"),
+                    "timestamp":q.get("timestamp") or q.get("t")} if q else None
+        if not isinstance(positions,list) or any(not isinstance(r,dict) for r in positions):
+            raise RuntimeError("managed_positions_unverified")
+        return {"captured_at":datetime.now(timezone.utc).isoformat().replace("+00:00","Z"),"positions":positions,
+                "open_orders":orders,"quotes":out,"quote_feed":"alpaca_iex",
+                "calendar":[{k:row.get(k) for k in ("date","open","close")} for row in listish(calendar) if isinstance(row,dict)]}
+    if op=="reprice_exit":
+        order_id=_exit_ref(p.get("order_id"));ref=_exit_ref(p.get("client_order_id"))
+        price=_exit_price(p.get("limit_price"));expected=_exit_price(p.get("expected_limit_price"))
+        call_error=None
+        try:await a.call("replace_order_by_id",{"order_id":order_id,"limit_price":price,"client_order_id":ref})
+        except Exception as error:call_error=type(error).__name__
+        old=exit_order(await a.call("get_order_by_id",{"order_id":order_id,"nested":False}))
+        try:new=exit_order(await a.call("get_order_by_client_id",{"client_order_id":ref}))
+        except Exception:new=None
+        if new is not None and (new["client_order_id"]!=ref or new["replaces"]!=order_id):
+            return {"outcome":"ambiguous","old":old,"replacement":new,"call_error":call_error}
+        if new is not None:outcome="submitted"
+        elif (old is not None and old["status"] in EXIT_LIVE and not old["replaced_by"]
+              and finite_number(old["limit_price"])==finite_number(expected)):outcome="rejected"
+        else:outcome="ambiguous"
+        return {"outcome":outcome,"old":old,"replacement":new,"call_error":call_error}
+    if op=="exit_fallback":
+        symbol=str(p.get("symbol") or "")
+        if not re.fullmatch(r"[A-Z]{1,6}",symbol):raise RuntimeError("exit_payload_invalid")
+        qty=p.get("quantity");price=_exit_price(p.get("limit_price"));ref=_exit_ref(p.get("client_order_id"))
+        ids=p.get("order_ids")
+        if not isinstance(qty,int) or isinstance(qty,bool) or qty<=0 or not isinstance(ids,list) or len(ids)!=2:
+            raise RuntimeError("exit_payload_invalid")
+        ids=[_exit_ref(i) for i in ids]
+        before=_exit_quantity(await a.call("get_all_positions"),symbol)
+        if before is None or finite_number(before)!=qty:raise RuntimeError("exit_fallback_unsafe")
+        await a.call("cancel_order_by_id",{"order_id":ids[0]})
+        cancelled_second=False
+        for _ in range(10):
+            states=[exit_order(await a.call("get_order_by_id",{"order_id":i,"nested":False})) for i in ids]
+            if all(s is not None and s["status"] in EXIT_TERMINAL and s["status"]!="replaced" and finite_number(s["filled_qty"] or 0)==0 for s in states):break
+            if states[0] is not None and states[0]["status"] in EXIT_TERMINAL and states[1] is not None \
+                    and states[1]["status"] in EXIT_LIVE and not cancelled_second:
+                await a.call("cancel_order_by_id",{"order_id":ids[1]});cancelled_second=True
+            await asyncio.sleep(1)
+        else:raise RuntimeError("exit_fallback_unsafe")
+        after=_exit_quantity(await a.call("get_all_positions"),symbol)
+        if after is None or finite_number(after)!=qty:raise RuntimeError("exit_fallback_unsafe")
+        await a.call("place_stock_order",{"symbol":symbol,"side":"sell","type":"limit","qty":qty,"time_in_force":"day",
+                                          "limit_price":price,"client_order_id":ref,"position_intent":"sell_to_close"})
+        return {"cancelled":states,"placed":exit_order(await a.call("get_order_by_client_id",{"client_order_id":ref}))}
     raise RuntimeError("unknown operation")
 
 def alpaca_mcp_config()->dict[str,Any]:
