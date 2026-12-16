@@ -70,6 +70,10 @@ def _protection_status(position, broker, reasons):
         return 'not_required', ZERO
     flat = {order['client_order_id']: order for order in _flatten_orders(broker.orders)}
     live, unresolved, unrecognized = [], False, False
+    # A replaced leg is superseded only by a replacement already attributed to
+    # this position (lineage admits ledgered mechanical-exit reprices only).
+    successors = {flat[ref].get('replaces'): flat[ref].get('id') for ref in refs
+                  if ref in flat and flat[ref].get('replaces')}
     for ref in dict.fromkeys(refs):
         order = flat.get(ref)
         if order is None:
@@ -77,6 +81,9 @@ def _protection_status(position, broker, reasons):
             unresolved = True
             continue
         status = order.get('status')
+        if (status == 'replaced' and order.get('id') in successors
+                and order.get('replaced_by') == successors[order.get('id')]):
+            continue
         if status in TERMINAL_ORDER_STATUSES:
             reasons.append(TERMINAL_ORDER_STATUSES[status])
         elif status in LIVE_ORDER_STATUSES:

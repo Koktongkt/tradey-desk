@@ -18,6 +18,12 @@ from .types import BrokerSnapshot, aware_timestamp
 CHECKOUT = Path(__file__).resolve().parents[1]
 
 
+
+def exit_replacement_refs(streams) -> list:
+    """Submitted mechanical-exit replacement client ids to read back exactly."""
+    return [row.get('replacement_client_order_id') for row in streams.get('private/exit_decisions.jsonl', [])
+            if isinstance(row, dict) and row.get('status') == 'submitted']
+
 def _run_worker(argv, *, input, timeout, cwd, capture_output=True, text=True):
     """Kill credential-bearing worker descendants on timeout AND normal exit."""
     process = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
@@ -84,6 +90,7 @@ def configured_broker(root, now, *, deadline=None, clock=time.monotonic, sleep=t
                        if row.get('status') in {'submission_started', 'placed', 'filled', 'closed', 'new'}]
     fields = ('client_order_id', 'parent_client_order_id', 'protection_client_order_id')
     values = [row[field] for row in submitted_rows for field in fields if field in row]
+    values += exit_replacement_refs(snapshot.streams)
     if any(not isinstance(ref, str) or not ref or len(ref) > 128 for ref in values):
         raise BrokerFailure('broker_references_invalid', stage='references', attempts=attempts,
             wait_seconds=wait, elapsed_seconds=clock() - started)

@@ -14,7 +14,7 @@ from .types import OperationalSnapshot
 
 # Monitoring-only additions must not expand versioned opportunity baselines,
 # whose approved stream membership is bound to sqlite_ledger.DEFAULT_STREAMS.
-ADDITIONAL_STREAMS = ('private/research_policy_diagnostics.jsonl',)
+ADDITIONAL_STREAMS = ('private/research_policy_diagnostics.jsonl', 'private/exit_decisions.jsonl')
 # Completed research is an optimization, never evidence of position ownership
 # or protection. Its absent/damaged cache must not disable broker monitoring.
 NON_AUTHORITY_STREAMS = frozenset({'private/research_memory.jsonl'})

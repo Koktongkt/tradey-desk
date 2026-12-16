@@ -136,6 +136,7 @@ def build_lineage(op: OperationalSnapshot, broker: BrokerSnapshot) -> LineageRes
         index_order(order)
 
     registry = streams.get('private/protection_orders.jsonl', [])
+    exit_rows = [row for row in streams.get('private/exit_decisions.jsonl', []) if isinstance(row, dict)]
     exits_by_parent = {}
     for intent in intents:
         ref = intent.get('client_order_id')
@@ -143,6 +144,15 @@ def build_lineage(op: OperationalSnapshot, broker: BrokerSnapshot) -> LineageRes
         for registration in registry:
             if registration.get('parent_client_order_id') == ref:
                 replacement = by_ref.get(registration.get('protection_client_order_id'))
+                if replacement is None:
+                    reasons.append('referenced_protection_missing')
+                else:
+                    exits.append(replacement)
+                    exits.extend(descendants[replacement['client_order_id']])
+        # Ledgered mechanical-exit reprices of this parent's take-profit leg.
+        for row in exit_rows:
+            if row.get('status') == 'submitted' and row.get('position_id') == ref:
+                replacement = by_ref.get(row.get('replacement_client_order_id'))
                 if replacement is None:
                     reasons.append('referenced_protection_missing')
                 else:
