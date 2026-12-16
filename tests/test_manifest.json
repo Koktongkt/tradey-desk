@@ -65,7 +65,8 @@
    "test_watchdog_benchmark",
    "test_watchdog_thesis",
    "test_watchdog_store",
-   "test_watchdog_schedule"
+   "test_watchdog_schedule",
+   "test_exit_policy"
   ],
   "scenario": [
    "test_autotrader_reconciliation",
