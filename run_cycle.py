@@ -29,6 +29,7 @@ DECISION_EVENT_RE=re.compile(
     r"already_reviewed|near_term_earnings|no_fresh_setup|no_valid_discovery_candidate|no_new_eligible_opportunity))"
 )
 ALLOWED_FAILURE_TOKENS=frozenset({
+    "exit_stage",
     "dashboard_build_failed","dashboard_deploy_failed","dashboard_timeout",
     "dashboard_build_timeout","dashboard_deploy_timeout","dashboard_deploy_auth",
     "dashboard_deploy_config","dashboard_deploy_build","dashboard_deploy_network",
@@ -124,6 +125,46 @@ ALLOWED_FAILURE_TOKENS=frozenset({
 })
 
 
+EXIT_LINE_RE=re.compile(
+    r"(?:EXIT_SUBMITTED (?P<trigger>time_stop|earnings_protection) (?P<symbol>[A-Z]{1,6}) "
+    r"(?P<quantity>[1-9]\d*) @ (?P<limit>\d+\.\d{2})"
+    r"|EXIT_DEFERRED (?P<deferred>[a-z_]{1,64}) (?P<dsymbol>[A-Z]{1,6})"
+    r"|ALERT (?P<alert>[a-z_]{1,64})(?: (?P<asymbol>[A-Z]{1,6}))?)"
+)
+
+
+def parse_exit_lines(text:str)->list[re.Match[str]]|None:
+    body=text[:-1] if text.endswith("\n") else text
+    if not body or "\r" in body:return None
+    events=[EXIT_LINE_RE.fullmatch(line) for line in body.split("\n")]
+    return None if any(event is None for event in events) else events  # type: ignore[return-value]
+
+
+def exit_audit_fields(events:list[re.Match[str]])->dict[str,str]:
+    for kind,decision,symbol,reason in (("trigger","exit_submitted","symbol","trigger"),
+                                        ("deferred","exit_deferred","dsymbol","deferred"),
+                                        ("alert","exit_alert","asymbol","alert")):
+        found=[e for e in events if e.group(kind)]
+        if found:
+            fields={"decision":decision,"reason":found[0].group(reason)}
+            if found[0].group(symbol):fields["symbol"]=found[0].group(symbol)
+            return fields
+    return {}
+
+
+def exit_notice(event:re.Match[str])->str:
+    if event.group("trigger"):
+        label="time stop" if event.group("trigger")=="time_stop" else "earnings protection"
+        return (f"Tradey Autotrader: Mechanical exit submitted ({label}) — SELL {event.group('quantity')} "
+                f"{event.group('symbol')}: take-profit repriced to limit ${event.group('limit')}; stop remains live. "
+                "This is a submission notice, not a fill confirmation.")
+    if event.group("deferred"):
+        return (f"Tradey Autotrader: Exit deferred: {event.group('deferred')} {event.group('dsymbol')}. "
+                "No order changed; retrying at the next exit cycle.")
+    symbol=f" {event.group('asymbol')}" if event.group("asymbol") else ""
+    return f"Tradey Autotrader: Exit alert: {event.group('alert')}{symbol}. No order changed by this alert."
+
+
 def exact_line(text:str)->str|None:
     line=text[:-1] if text.endswith("\n") else text
     parts=line.splitlines()
@@ -182,6 +223,9 @@ def audit_result(mode:str,stage:str,returncode:int,stdout:str,path:Path=AUDIT_PA
                 row["decision"]=decision_event.group("event");row["symbol"]=decision_event.group("symbol")
             else:
                 row["decision"]="skipped";row["reason"]=decision_event.group("reason")
+    if prefix in {"EXIT_SUBMITTED","EXIT_DEFERRED","ALERT"} and returncode==0:
+        exit_events=parse_exit_lines(stdout)
+        if exit_events:row.update(exit_audit_fields(exit_events))
     if prefix in {"BLOCKER","AUTH_FAILURE","SYSTEM_FAILURE"}:
         safe_failure=parse_failure_event(stdout)
         if safe_failure:
@@ -232,6 +276,8 @@ def execute(cmd:list[str],timeout_seconds:int=600,attempts:int=1,audit_mode:str|
                         label=f"Final qualified candidate: {symbol}" if event=="candidate_qualified" else f"Reusing existing fresh candidate: {symbol} (not a new qualification)"
                         print(f"{notice_name}: {label}. Research only; not a trade approval or execution.")
             elif audit_mode=="autotrader" and audit_stage=="execution":
+                for exit_event in parse_exit_lines(result.stdout) or []:
+                    print(exit_notice(exit_event))
                 order_events=parse_order_events(result.stdout)
                 for order_event in order_events or []:
                     status=order_event.group("status");action=order_event.group("action")

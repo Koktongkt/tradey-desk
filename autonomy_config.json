@@ -38,6 +38,15 @@
     "inverse_etf"
   ],
   "kill_switch_path": "KILL_SWITCH",
+  "exit_policy": {
+    "enabled": true,
+    "triggers": [
+      "time_stop",
+      "earnings_protection"
+    ],
+    "max_daily_new_exits": 3,
+    "exit_marketable_offset_bps": 10
+  },
   "radar_model": {
     "provider": "openai-codex",
     "model": "gpt-6.2-sol"

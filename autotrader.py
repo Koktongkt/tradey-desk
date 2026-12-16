@@ -28,6 +28,7 @@ from typing import Any
 from zoneinfo import ZoneInfo
 from shadow_calibration import record_decision as record_shadow_decision
 import managed_reconciliation
+import exit_engine
 import pending_policy
 import entry_expiry
 import entry_state
@@ -997,7 +998,7 @@ def _broker_bridge(operation: str, payload: dict[str, Any] | None = None) -> dic
     cmd = bridge_command(operation)
     data = json.dumps(payload or {})
     # Only read-only operations retry: execution must never be re-sent.
-    attempts = 2 if operation in {"snapshot", "review", "reconcile", "reconcile_many", "reconciliation_snapshot", "tools"} else 1
+    attempts = 2 if operation in {"snapshot", "review", "reconcile", "reconcile_many", "reconciliation_snapshot", "tools", "exit_snapshot", "exit_readback"} else 1
     started = dt.datetime.now(dt.timezone.utc)
     result = None
     for attempt in range(1, attempts + 1):
@@ -1040,6 +1041,10 @@ def managed_entry_intents(ledger: list[dict[str, Any]], intents: list[dict[str, 
         and intent["plan"].get("action") == "BUY"
         and latest.get(str(intent.get("client_order_id") or "")) == "filled"
     ]
+
+
+def exit_now() -> dt.datetime:
+    return dt.datetime.now(dt.timezone.utc)
 
 
 def _exit_trigger(root: Path, client_order_id: str) -> str | None:
@@ -1577,6 +1582,11 @@ def _run_locked(args: argparse.Namespace) -> int:
             expiry_reasons=entry_expiry_policy.process(ROOT,cfg,_broker_bridge)
             if expiry_reasons:
                 append_jsonl(ROOT/"private"/"blocker_diagnostics.jsonl", {"timestamp":utcnow(),"stage":"entry_expiry","reason":expiry_reasons[0]})
+            # Resolve interrupted mechanical-exit reprices before reconciliation
+            # follows replacement lineage (read-only; no calls without pending rows).
+            try: exit_lines=exit_engine.resolve_pending(ROOT,_broker_bridge,exit_now())
+            except exit_engine.ExitStageFailure:
+                print("SYSTEM_FAILURE exit_stage"); return 4
             try: pending_updates=reconcile_pending_orders(
                 ledger,ROOT/"private"/"order_intents.jsonl",ROOT/"trade_journal.jsonl",
                 broker_mode=cfg.get("broker_mode"),
@@ -1608,6 +1618,14 @@ def _run_locked(args: argparse.Namespace) -> int:
                 update=exit_updates[0]
                 print(f"TRADE SELL {update.get('quantity')} {update.get('symbol')} @ {update.get('entry')}")
                 return 0
+            # Mechanical close-only exits (time stop, earnings protection): no
+            # model review by the approved AGENTS.md exception; deterministic
+            # validation, bounded limit price and broker readback still apply.
+            try: exit_lines=exit_lines+exit_engine.run_exit_stage(ROOT,cfg,_broker_bridge,exit_now())
+            except exit_engine.ExitStageFailure:
+                print("SYSTEM_FAILURE exit_stage"); return 4
+            if exit_lines:
+                print("\n".join(exit_lines)); return 0
         from opportunity_activation import (
             ActivationStateError, SUPPORTED_POLICY_VERSION, require_supported_activation, activation_version,
         )

@@ -19,7 +19,7 @@ TRIGGERS = {"time_stop", "earnings_protection", None}
 LINK_STATUSES = {"submitted", "fallback_submitted"}
 REQUIRED = ("timestamp", "position_id", "symbol", "trigger", "cycle", "status", "ny_date")
 OPTIONAL = ("reason", "quantity", "limit_price", "replaced_client_order_id", "replacement_client_order_id",
-            "replacement_order_id", "replaced_order_id", "outcome")
+            "replacement_order_id", "replaced_order_id", "outcome", "expected_limit_price")
 
 
 def validate(row: dict[str, Any]) -> dict[str, Any]:

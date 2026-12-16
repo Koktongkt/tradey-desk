@@ -81,6 +81,19 @@ class RepriceExitTests(unittest.TestCase):
             self.assertEqual(a.calls, [])
 
 
+class ExitReadbackTests(unittest.TestCase):
+    def test_readback_classifies_without_writes(self):
+        a = FakeAlpaca({"get_order_by_id": {**OLD, "status": "replaced", "replaced_by": "tp-2"},
+                        "get_order_by_client_id": NEW})
+        out = run(a, "exit_readback", {"order_id": "tp-1", "client_order_id": "tp-ref-x1",
+                                       "expected_limit_price": "40.00"})
+        self.assertEqual((out["outcome"], a.writes()), ("submitted", []))
+        a = FakeAlpaca({"get_order_by_id": OLD, "get_order_by_client_id": {}})
+        out = run(a, "exit_readback", {"order_id": "tp-1", "client_order_id": "tp-ref-x1",
+                                       "expected_limit_price": "40.00"})
+        self.assertEqual((out["outcome"], a.writes()), ("rejected", []))
+
+
 class NoFallbackTests(unittest.TestCase):
     def test_fallback_operation_is_not_exposed(self):
         a = FakeAlpaca({})
