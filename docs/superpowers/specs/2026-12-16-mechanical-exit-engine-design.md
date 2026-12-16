@@ -1,7 +1,7 @@
 # Mechanical exit engine (Phase 1) design
 
 **Date:** 2026-12-16
-**Status:** design approved in chat; awaiting written-spec review
+**Status:** design and review answers approved in chat; awaiting written-spec review
 **Base:** `main` at `2a35cb5`
 
 ## Goal
@@ -39,9 +39,10 @@ judged later against the S&P 500 on a consistent total-return basis.
 | Topic | Decision |
 |---|---|
 | Authority | Mechanical, close-only exits may skip dual-model review. Deterministic validation and broker readback stay mandatory. `AGENTS.md` is amended accordingly. |
-| Time-stop timing | Last planned session at the close−22 min cycle (15:38 ET normally), retry at close−2 min (15:58), then the next session's 09:58 cycle, repeating 15:38/15:58/09:58 until closed. |
+| Time-stop timing | Last planned session at the close−22 min cycle (15:38 ET normally), retry at close−2 min (15:58), then the next session's 09:58 cycle, repeating 15:38/15:58/09:58 every session until closed. Unfilled or deferred after 3 sessions → `exit_stuck` alert, then at most one reminder per NY day. Price never moves beyond the 150-bps bound. |
 | Already-expired positions | Treated like any expired position: exit at the first eligible close−22 cycle after release (today: GEO, TXT). |
-| Earnings exit | Exit at the close−22 cycle of the session before a **confirmed** report; estimated dates alert only. |
+| Earnings exit | Exit at the close−22 cycle of the session before a **confirmed** report (StockAnalysis or Nasdaq; earlier date wins on disagreement); estimated dates alert only. |
+| Kill switch | Blocks exits as well as entries (emergency brake for all automated orders). Broker-held stop/target legs keep working. `exit_policy.enabled=false` disables exits alone. |
 | Shadow period | None. Live after offline gates, independent review and deployment. Mitigations: per-exit notification and a 3-new-exit-per-day cap. |
 | Mechanism | Option A: reprice the existing take-profit leg to a marketable limit; the stop leg remains live. Fallback B (cancel pair, confirm, new limit sell) only when the broker rejects A. |
 | Scope | Phase 1 only. Thesis-baseline repair and thesis-break exits are a later, separate spec. Stop ratcheting is out of scope. |
@@ -72,13 +73,17 @@ judged later against the S&P 500 on a consistent total-return basis.
   close−2 min (15:38/15:58 normally; 12:38/12:58 on 13:00 early closes), plus
   the 09:58 cycle on the following session. The autotrader grid
   (`18,38,58 13-20 * * 1-5`) already contains these slots; no cron change.
-- **Confirmed earnings date:** a next-report date from the existing trusted
-  date loader (`earnings_calendar.default_trusted_date_loader`: StockAnalysis
-  `earningsDate` field, then the Nasdaq earnings calendar), the same sources
-  that confirm dates for the entry blackout. The history-based
-  `estimate_next_window` is **estimated**. No issuer/SEC next-date source exists
-  in Tradey today; treating only issuer/SEC dates as confirmed would make the
-  earnings exit effectively never fire. See Open question 1.
+- **Confirmed earnings date:** a next-report date from Tradey's existing
+  trusted sources, the same ones that confirm dates for the entry blackout:
+  the StockAnalysis `earningsDate` field and the Nasdaq earnings calendar.
+  Unlike `default_trusted_date_loader` (first source wins), the exit check
+  queries **both** for the window today through the next trading session.
+  One source alone is sufficient; if both return dates and they differ, the
+  **earlier** date is used and `earnings_source_disagreement` is recorded.
+  Source failures are typed and never treated as "no report". The
+  history-based `estimate_next_window` is **estimated** (alert only). These
+  are machine-published third-party fields, not issuer filings; an issuer
+  IR/8-K date source is a candidate Phase 2 improvement.
 - **Imminent report:** a confirmed report dated the next trading session, or
   dated today after the close. A same-day pre-open report has already happened
   and is out of scope.
@@ -152,7 +157,8 @@ Built fresh per action from a broker snapshot taken inside the entry lock:
   (150 bps). Limit must stay above the stop price; if bid ≤ stop, take no
   action (the stop owns that exit) and record `stop_zone`.
 - Session: broker calendar says regular session open, now is an exit cycle.
-- Global: paper mode, `enabled`, kill switch absent, `exit_policy.enabled`.
+- Global: paper mode, `enabled`, kill switch absent (the kill switch halts
+  exits too; broker-held legs keep protecting), `exit_policy.enabled`.
 - Cap: at most `max_daily_new_exits` (3) positions **newly** entering exit per
   NY date. Repricing an already-started exit does not count. Over-cap
   decisions alert and carry to the next eligible cycle.
@@ -170,6 +176,9 @@ Built fresh per action from a broker snapshot taken inside the entry lock:
    trigger reason and prints `TRADE SELL ...`. Unfilled at the next exit cycle
    → reprice again from a fresh snapshot. Partial fill → remainder handled by
    existing protection reconciliation; next exit cycle reprices the remainder.
+6. Stuck exit: if a started exit is still open after 3 sessions (counting
+   deferrals), print `ALERT exit_stuck <symbol>` once, then at most once per NY
+   day. A `stop_zone` deferral (bid at or below the stop) is not stuck.
 
 If step 3 returns a typed broker rejection of the replace (not a transport
 ambiguity), the engine may run Option B once for that position in that cycle,
@@ -182,6 +191,7 @@ Autotrader stdout is the existing delivery path (Telegram via cron):
 
 - `EXIT_SUBMITTED time_stop GEO 15 @ 31.42`
 - `EXIT_DEFERRED <reason> <symbol>` for quote/spread/cap/protection deferrals.
+- `ALERT exit_stuck <symbol>` (see Sequence step 6).
 - `ALERT <finding> <symbol>` for alert-only findings (estimated earnings,
   horizon unknown/disagreement, unmanaged holdings, quantity mismatch).
 - Fills continue to print `TRADE SELL ...`; the journal records the trigger.
@@ -274,17 +284,12 @@ Strict test-first. Offline only; no live broker or model calls in suites.
    the broker (replacement identity, fill, journal reason, watchdog state) and
    reported to the user.
 
-## Open questions for spec review
+## Review answers (approved 2026-12-16)
 
-0. **Retries after the next morning.** You chose 15:38, 15:58, then the next
-   morning. This spec keeps repeating that pattern each session until the
-   position is closed, rather than giving up after the morning retry.
-
-1. **What counts as "confirmed" earnings?** This spec uses Tradey's existing
-   trusted sources (StockAnalysis/Nasdaq), matching the entry blackout. In
-   chat I described confirmed as "issuer or filing"; Tradey has no such
-   next-date source. Choosing issuer/SEC-only would require a new source and
-   would make this exit rarely fire.
-2. **Kill switch scope.** This spec blocks exits when the kill switch is
-   present, matching the chat design. An alternative is to allow close-only
-   exits under the kill switch, since they reduce risk.
+1. **Confirmed earnings:** StockAnalysis or Nasdaq, both queried; the earlier
+   date wins when they disagree. Estimated windows alert only.
+2. **Retries:** repeat 15:38/15:58/09:58 each session until closed, with an
+   `exit_stuck` alert after 3 sessions and no price chasing beyond 150 bps.
+3. **Kill switch:** blocks exits too. Broker-held legs keep protecting;
+   `exit_policy.enabled=false` disables exits alone. An entries-only switch is
+   not part of Phase 1.
