@@ -210,6 +210,16 @@ manufacture receipts; a local send boolean is not provider evidence.
 - `benchmark_unavailable`: daily runs without a benchmark adapter record the
   gap instead of inventing comparator data.
 
+## Mechanical exit replacements
+
+The watchdog reads `private/exit_decisions.jsonl` as a watchdog-local
+additional stream (not part of `sqlite_ledger.DEFAULT_STREAMS`). Submitted rows
+add the repriced take-profit to the position's protective set, and a `replaced`
+leg superseded by that attributed replacement is not reported as
+`protection_order_status_unknown`. A replacement without a ledger row stays
+unknown; a ledgered replacement absent from the broker read reports
+`referenced_protection_missing`. The watchdog still has no write path.
+
 ## Partial coverage is not all-clear
 
 Any legacy holding, unverified ownership, incomplete operational snapshot,

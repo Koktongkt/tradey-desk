@@ -262,6 +262,34 @@ The initial cutover is deliberately non-rolling because old JSONL-only writers d
 
 Keep the database private. Create consistent snapshots with `python3 sqlite_ledger.py backup --root /path/to/tradey-desk --output /secure/path/trading-journal.sqlite3`; the command uses SQLite's backup API, validates the snapshot, fsyncs it, and installs it atomically. Retain snapshots off-host and periodically test restoration. The broker remains authoritative for orders and fills; migration does not weaken fresh broker reconciliation.
 
+## Mechanical exits (Phase 1)
+
+`exit_engine.py` closes managed paper positions when their own plan says so,
+inside the autotrader cycle (after pending/exit/protection reconciliation,
+before entries, under the entry lock). Triggers: **time stop** (last planned
+broker-calendar session, entry-inclusive; earlier of the session count and
+`planned_exit_at`) and **earnings protection** (a confirmed StockAnalysis or
+Nasdaq date today or by the next session; estimates alert only). Exit cycles
+are close−22/close−2 (15:38/15:58; 12:38/12:58 on early closes) and the next
+sessions' 09:58 cycle, repeating until closed.
+
+The only mutation is `replace_order_by_id` on the live bracket take-profit:
+limit = bid − 10 bps (floored to the cent), never more than 150 bps below the
+bid and always above the stop (otherwise `stop_zone`, the stop owns it). The
+stop leg stays live. Quote ≤120 s, spread ≤600 bps, broker quantity must equal
+the managed quantity, at most 3 new exits per NY day. Every action is recorded
+in `private/exit_decisions.jsonl`; reconciliation and the watchdog follow the
+recorded replacement and label fills `time_stop`/`earnings_protection`.
+Ambiguous outcomes never retry a mutation; `exit_readback` resolves them
+read-only before reconciliation. A typed replace rejection alerts
+(`exit_replace_rejected`) and leaves protection untouched (no automatic
+cancel-and-sell fallback in Phase 1). Positions protected by a registered
+replacement OCO alert `exit_protection_unsupported`. The kill switch halts
+exits too; `exit_policy.enabled=false` disables exits alone. These exits skip
+model review under the AGENTS.md exception but keep deterministic validation,
+a bounded limit and broker readback. Spec:
+`docs/superpowers/specs/2026-12-16-mechanical-exit-engine-design.md`.
+
 ## Position/portfolio watchdog (monitoring only)
 
 The watchdog is a read-only monitoring lane with no trading authority. The CLI now uses the concrete paper-only broker collector and bounded Massive benchmark worker. `--smoke` defaults to `test_artifacts/watchdog/smoke` and is strictly confined there: no condition transitions, outbox rows, source cutoffs, delivery or publication. `--cron` renders sanitized exception-only output for supported Hermes cron relay delivery, without inventing acknowledgment receipts. Fixture CLI invocations remain broker-unwired to prevent accidental live calls from tests.

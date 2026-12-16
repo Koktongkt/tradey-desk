@@ -293,3 +293,23 @@ Strict test-first. Offline only; no live broker or model calls in suites.
 3. **Kill switch:** blocks exits too. Broker-held legs keep protecting;
    `exit_policy.enabled=false` disables exits alone. An entries-only switch is
    not part of Phase 1.
+
+## Implementation rulings (2026-12-16, pending user sign-off where marked)
+
+1. **Fallback B not automated (needs sign-off).** Cancel-then-sell removes the
+   stop and leaves a DAY order; existing protection reconciliation would block
+   the desk and an expired DAY order leaves the position unprotected. Phase 1
+   alerts `exit_replace_rejected` and keeps the bracket. A protected fallback
+   (replacement OCO: exit limit + plan stop) is a follow-up design.
+2. **Partial fills fail closed.** Reconciliation still rejects partial exits
+   (`managed_partial_exit_unsupported`) until the repriced leg fills fully; the
+   "remainder handled" statement above does not hold.
+3. **Registered-OCO positions unsupported** (`exit_protection_unsupported`).
+4. **Exit output ends the cycle.** Any `EXIT_*`/`ALERT` line returns before the
+   entry path so run_cycle keeps exact-line parsing of entry notices.
+5. **Absent `exit_policy` = not configured (silent);** malformed alerts.
+6. **Interrupted reprices** are resolved read-only (`exit_readback`) before
+   reconciliation.
+7. **Deferred attempts are recorded** so `exit_stuck` counts from the first
+   due attempt.
+
