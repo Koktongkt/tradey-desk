@@ -57,6 +57,30 @@ class RepriceExitTests(unittest.TestCase):
         self.assertEqual((out["outcome"], out["replacement"], out["call_error"]), ("rejected", None, "RuntimeError"))
         self.assertNotIn("'error'", repr(out))
 
+    def test_clean_call_with_lagging_readback_is_ambiguous_not_rejected(self):
+        a = FakeAlpaca({"replace_order_by_id": {}, "get_order_by_id": OLD, "get_order_by_client_id": {}})
+        self.assertEqual(run(a, "reprice_exit", REPRICE)["outcome"], "ambiguous")
+
+    def test_terminal_old_leg_without_successor_is_not_replaced(self):
+        for status in ("filled", "canceled", "expired"):
+            a = FakeAlpaca({"replace_order_by_id": {}, "get_order_by_id": {**OLD, "status": status},
+                            "get_order_by_client_id": {}})
+            self.assertEqual(run(a, "reprice_exit", REPRICE)["outcome"], "not_replaced")
+
+    def test_ignored_client_id_is_followed_through_replaced_by(self):
+        other = {**NEW, "client_order_id": "broker-chosen"}
+        a = FakeAlpaca({"replace_order_by_id": {}, "get_order_by_client_id": {},
+                        "get_order_by_id": lambda v: {**OLD, "status": "replaced", "replaced_by": "tp-2"}
+                        if v["order_id"] == "tp-1" else other})
+        out = run(a, "reprice_exit", REPRICE)
+        self.assertEqual((out["outcome"], out["replacement"]["client_order_id"]), ("submitted", "broker-chosen"))
+
+    def test_replacement_field_mismatch_is_ambiguous(self):
+        for change in ({"limit_price": "31.30"}, {"qty": "14"}, {"side": "buy"}, {"symbol": "GEOX"}):
+            a = FakeAlpaca({"replace_order_by_id": NEW, "get_order_by_id": {**OLD, "status": "replaced"},
+                            "get_order_by_client_id": {**NEW, **change}})
+            self.assertEqual(run(a, "reprice_exit", REPRICE)["outcome"], "ambiguous", change)
+
     def test_pending_replace_is_ambiguous(self):
         a = FakeAlpaca({"replace_order_by_id": {}, "get_order_by_id": {**OLD, "status": "pending_replace"},
                         "get_order_by_client_id": {}})
@@ -86,12 +110,12 @@ class ExitReadbackTests(unittest.TestCase):
         a = FakeAlpaca({"get_order_by_id": {**OLD, "status": "replaced", "replaced_by": "tp-2"},
                         "get_order_by_client_id": NEW})
         out = run(a, "exit_readback", {"order_id": "tp-1", "client_order_id": "tp-ref-x1",
-                                       "expected_limit_price": "40.00"})
+                                       "expected_limit_price": "40.00", "limit_price": "31.40"})
         self.assertEqual((out["outcome"], a.writes()), ("submitted", []))
         a = FakeAlpaca({"get_order_by_id": OLD, "get_order_by_client_id": {}})
         out = run(a, "exit_readback", {"order_id": "tp-1", "client_order_id": "tp-ref-x1",
-                                       "expected_limit_price": "40.00"})
-        self.assertEqual((out["outcome"], a.writes()), ("rejected", []))
+                                       "expected_limit_price": "40.00", "limit_price": "31.40"})
+        self.assertEqual((out["outcome"], a.writes()), ("not_replaced", []))
 
 
 class NoFallbackTests(unittest.TestCase):

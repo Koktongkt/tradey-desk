@@ -98,6 +98,8 @@ def earnings_facts(symbol: str, today: dt.date, next_session: dt.date, *,
     if sa_failed or nasdaq_failed:
         reasons.append("earnings_source_partial")
 
+    if sa_date is not None and sa_date < today:
+        sa_date = None  # a stale past date must never mask an upcoming report
     dates = [d for d in (sa_date, nasdaq_date) if d is not None]
     confirmed = min(dates) if dates else None
     if sa_date and nasdaq_date and sa_date != nasdaq_date:

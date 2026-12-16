@@ -63,6 +63,10 @@ class EarningsFactsTests(unittest.TestCase):
         f = facts(Fake(sa="Feb 25, 2027"))
         self.assertEqual((f.confirmed_date, f.reasons), (dt.date(2027, 2, 25), ()))
 
+    def test_stale_past_sa_date_does_not_hide_upcoming_nasdaq_date(self):
+        f = facts(Fake(sa="Oct 30, 2026", nasdaq={"2026-12-17": "GEO"}))
+        self.assertEqual(f.confirmed_date, NEXT)
+
     def test_sa_in_window_but_nasdaq_clean_miss_is_disagreement_keeps_date(self):
         f = facts(Fake(sa="Dec 17, 2026"))
         self.assertEqual(f.confirmed_date, NEXT)

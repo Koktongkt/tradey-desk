@@ -134,6 +134,36 @@ class ExitReplacementReconciliationTests(unittest.TestCase):
         with self.assertRaises(m.ReconciliationBlocked):
             m.reconcile(self.root, self.broker)
 
+    def two_reprices(self):
+        row2 = dict(EXIT_ROW, limit_price='31.10', replaced_client_order_id='tp-x1',
+                    replacement_client_order_id='tp-x2', replaced_order_id='id-tp-x1',
+                    replacement_order_id='id-tp-x2', ny_date='2026-12-16')
+        self.write('private/exit_decisions.jsonl', [EXIT_ROW, row2])
+        self.x1 = dict(self.new_tp, status='replaced', replaced_by='id-tp-x2')
+        self.x2 = leg('tp-x2', 'limit', 'new', limit_price='31.10', replaces='id-tp-x1')
+        self.new_tp = self.x1
+        self.open_orders = [self.x2, self.stop]
+        def broker(operation, payload):
+            lookup = {'parent': self.parent, 'tp-x1': self.x1, 'tp-x2': self.x2}
+            return copy.deepcopy({'positions': self.positions, 'open_orders': self.open_orders,
+                                  'orders': [lookup[r] for r in payload['client_order_ids']],
+                                  'captured_at': '2026-12-16T20:40:00Z'})
+        return broker
+
+    def test_two_reprices_reconcile_in_every_parent_representation(self):
+        for shown in ('original', 'middle', 'newest'):
+            with self.subTest(shown=shown):
+                broker = self.two_reprices()
+                pick = {'original': self.old_tp, 'middle': self.x1, 'newest': self.x2}[shown]
+                self.parent['legs'] = [pick, self.stop]
+                self.assertEqual(m.reconcile(self.root, broker), [])
+
+    def test_chain_not_rooted_in_parent_blocks(self):
+        broker = self.two_reprices()
+        self.parent['legs'] = [leg('foreign', 'limit', 'canceled'), self.stop]
+        with self.assertRaises(m.ReconciliationBlocked):
+            m.reconcile(self.root, broker)
+
     def test_corrupt_exit_lineage_blocks(self):
         self.write('private/exit_decisions.jsonl', [EXIT_ROW, dict(EXIT_ROW, replacement_client_order_id='tp-x9')])
         with self.assertRaisesRegex(m.ReconciliationBlocked, 'exit_lineage_conflict'):

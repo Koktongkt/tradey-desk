@@ -186,21 +186,28 @@ def exit_legs(intent, orders, registry, replacements=None):
             require(leg.get('time_in_force') == 'gtc')
         legs += [replacement] + children
     by_id = {leg.get('id'): leg for leg in legs if leg.get('id')}
+    parent_refs = {leg.get('client_order_id') for leg in legs}
+    chain = set()
     for new_ref, row in replacements.items():
         if row['position_id'] != ref:
             continue
         order = orders[new_ref]
         validate_replacement(order, plan, row, 'bracket')
-        old = by_id.get(order['replaces'])
+        chain.update({new_ref, row['replaced_client_order_id']})
         present = [leg for leg in legs if leg['client_order_id'] == new_ref]
-        # The parent may list either the replaced leg or its replacement.
-        require(present if old is None else old.get('client_order_id') == row['replaced_client_order_id'],
-                'exit_lineage_conflict')
         if present:
             require(all(same_order(leg, order) for leg in present), 'managed_order_ownership_ambiguous')
         else:
             legs.append(order)
             by_id[order.get('id')] = order
+    # The parent may list any member of the ledgered chain (original, an
+    # intermediate or the newest replacement), but must list one of them.
+    require(not chain or bool(parent_refs & chain), 'exit_lineage_conflict')
+    for new_ref, row in replacements.items():
+        if row['position_id'] == ref:
+            old = by_id.get(row['replaced_order_id'])
+            require(old is None or old.get('client_order_id') == row['replaced_client_order_id'],
+                    'exit_lineage_conflict')
     for leg in legs:
         if leg.get('replaced_by'):
             # A replaced leg is terminal and must have its ledgered successor.

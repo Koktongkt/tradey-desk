@@ -56,6 +56,7 @@ class Bridge:
                                   'open_orders': self.t.open_orders, 'quotes': self.t.quotes,
                                   'calendar': calendar()})
         if op in ('reprice_exit', 'exit_readback'):
+            assert 'limit_price' in payload
             new = {'id': 'new-' + payload['client_order_id'], 'client_order_id': payload['client_order_id'],
                    'replaces': payload['order_id'], 'status': 'new', 'limit_price': payload.get('limit_price')}
             return {'outcome': self.outcome, 'old': None,
@@ -171,6 +172,25 @@ class ExitEngineTests(unittest.TestCase):
         statuses = [r['status'] for r in exit_ledger.rows(self.root) if r['symbol'] == 'GEO']
         self.assertEqual(statuses[-1], 'submitted')
         self.assertIn('tp-GEO', exit_ledger.replacement_chain(exit_ledger.rows(self.root)))
+
+    def test_resolver_closes_not_replaced_and_inactive_positions(self):
+        self.bridge.outcome = 'ambiguous'
+        self.run_stage()
+        self.bridge.outcome = 'not_replaced'
+        self.assertEqual(ee.resolve_pending(self.root, self.bridge, self.now), [])
+        self.assertEqual(ee.unresolved(exit_ledger.rows(self.root)), [])
+        # A pending row whose position closed is retired without a broker call.
+        self.bridge.outcome = 'ambiguous'
+        self.now = at('2026-12-17', '15:38')
+        self.quotes = {k: dict(v, timestamp=self.now.isoformat()) for k, v in self.quotes.items()}
+        self.run_stage()
+        self.ledger.append({'client_order_id': 'p-GEO', 'status': 'closed'})
+        self.ledger.append({'client_order_id': 'p-TXT', 'status': 'closed'})
+        self.write_state()
+        calls = len(self.bridge.calls)
+        self.assertEqual(ee.resolve_pending(self.root, self.bridge, self.now), [])
+        self.assertEqual(len(self.bridge.calls), calls)
+        self.assertEqual(ee.unresolved(exit_ledger.rows(self.root)), [])
 
     def test_resolver_without_pending_rows_makes_no_broker_call(self):
         self.assertEqual(ee.resolve_pending(self.root, self.bridge, self.now), [])

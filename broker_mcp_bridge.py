@@ -434,24 +434,40 @@ async def exit_operation(a:Alpaca,op:str,p:dict[str,Any])->Any:
         call_error=None
         try:await a.call("replace_order_by_id",{"order_id":order_id,"limit_price":price,"client_order_id":ref})
         except Exception as error:call_error=type(error).__name__
-        return await _exit_classify(a,order_id,ref,expected,call_error)
+        return await _exit_classify(a,order_id,ref,expected,price,call_error)
     if op=="exit_readback":
         # Read-only resolution of an interrupted or ambiguous reprice.
         order_id=_exit_ref(p.get("order_id"));ref=_exit_ref(p.get("client_order_id"))
-        return await _exit_classify(a,order_id,ref,_exit_price(p.get("expected_limit_price")),None)
+        return await _exit_classify(a,order_id,ref,_exit_price(p.get("expected_limit_price")),
+                                    _exit_price(p.get("limit_price")),None,settled=True)
     raise RuntimeError("unknown operation")
 
-async def _exit_classify(a:Alpaca,order_id:str,ref:str,expected:str,call_error:str|None)->dict[str,Any]:
+EXIT_DONE={"filled","canceled","cancelled","expired","done_for_day","rejected"}
+
+async def _exit_classify(a:Alpaca,order_id:str,ref:str,expected:str,limit:str,call_error:str|None,settled:bool=False)->dict[str,Any]:
+    """Classify from broker state: submitted / rejected / not_replaced / ambiguous."""
     old=exit_order(await a.call("get_order_by_id",{"order_id":order_id,"nested":False}))
     try:new=exit_order(await a.call("get_order_by_client_id",{"client_order_id":ref}))
     except Exception:new=None
-    if new is not None and (new["client_order_id"]!=ref or new["replaces"]!=order_id):
-        return {"outcome":"ambiguous","old":old,"replacement":new,"call_error":call_error}
-    if new is not None:outcome="submitted"
-    elif (old is not None and old["status"] in EXIT_LIVE and not old["replaced_by"]
-          and finite_number(old["limit_price"])==finite_number(expected)):outcome="rejected"
-    else:outcome="ambiguous"
-    return {"outcome":outcome,"old":old,"replacement":new,"call_error":call_error}
+    if new is None and old is not None and old["status"]=="replaced" and old["replaced_by"]:
+        # The broker may ignore the requested client id; follow its own link.
+        try:new=exit_order(await a.call("get_order_by_id",{"order_id":old["replaced_by"],"nested":False}))
+        except Exception:new=None
+    result={"old":old,"replacement":new,"call_error":call_error}
+    if new is not None:
+        valid=(old is not None and new["replaces"]==order_id and new["symbol"]==old["symbol"] and new["side"]=="sell"
+               and finite_number(new["qty"])==finite_number(old["qty"])
+               and finite_number(new["limit_price"])==finite_number(limit))
+        return {**result,"outcome":"submitted" if valid else "ambiguous"}
+    if old is not None and not old["replaced_by"]:
+        if old["status"] in EXIT_DONE:
+            return {**result,"outcome":"not_replaced"}
+        unchanged=old["status"] in EXIT_LIVE and finite_number(old["limit_price"])==finite_number(expected)
+        if unchanged and settled:
+            return {**result,"outcome":"not_replaced"}  # a later readback: no call in flight
+        if unchanged and call_error:
+            return {**result,"outcome":"rejected"}  # never from a clean call with lagging readback
+    return {**result,"outcome":"ambiguous"}
 
 def alpaca_mcp_config()->dict[str,Any]:
     return {"mcpServers":{"alpaca":{"command":"uvx","args":["--with","fastmcp<4","alpaca-mcp-server"],"env":configured_alpaca_env()}}}

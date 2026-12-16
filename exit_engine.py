@@ -97,8 +97,8 @@ def unresolved(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     for i, row in enumerate(rows):
         if row.get("status") != "prepared":
             continue
-        ref = row.get("replacement_client_order_id")
-        later = [r for r in rows[i + 1:] if r.get("replacement_client_order_id") == ref]
+        later = [r for r in rows[i + 1:] if r.get("position_id") == row.get("position_id")
+                 and r.get("replaced_order_id") == row.get("replaced_order_id")]
         if not any(r.get("status") == "submitted" or (r.get("status") == "failed" and r.get("outcome") != "ambiguous")
                    for r in later):
             out.append(row)
@@ -110,28 +110,34 @@ def resolve_pending(root: Path, bridge: Callable, now: dt.datetime) -> list[str]
     root = Path(root)
     try:
         pending = unresolved(exit_ledger.rows(root))
+        active = {str(i["client_order_id"]) for i in _active_intents(root)} if pending else set()
     except Exception as error:
         raise ExitStageFailure("exit_ledger_unavailable") from error
     lines = []
     for row in pending:
+        base = {k: row[k] for k in ("position_id", "symbol", "trigger", "cycle", "quantity", "limit_price",
+                                    "replaced_client_order_id", "replacement_client_order_id", "replaced_order_id")
+                if k in row}
+        base.update(timestamp=_utc(now), ny_date=row["ny_date"])
+        if row["position_id"] not in active:
+            _append(root, {**base, "status": "failed", "reason": "exit_position_closed", "outcome": "position_closed"})
+            continue
         try:
             result = bridge("exit_readback", {"order_id": row["replaced_order_id"],
                                               "client_order_id": row["replacement_client_order_id"],
-                                              "expected_limit_price": row["expected_limit_price"]})
+                                              "expected_limit_price": row["expected_limit_price"],
+                                              "limit_price": row["limit_price"]})
         except Exception:
             lines.append(f"ALERT exit_replace_unresolved {row['symbol']}")
             continue
         outcome = result.get("outcome") if isinstance(result, dict) else None
-        base = {k: row[k] for k in ("position_id", "symbol", "trigger", "cycle", "quantity", "limit_price",
-                                    "replaced_client_order_id", "replacement_client_order_id", "replaced_order_id")
-                if k in row}
         if outcome == "submitted":
             new = result.get("replacement") or {}
-            _append(root, {**base, "timestamp": _utc(now), "ny_date": row["ny_date"], "status": "submitted",
-                           "replacement_order_id": new.get("id"), "outcome": "resolved"})
-        elif outcome == "rejected":
-            _append(root, {**base, "timestamp": _utc(now), "ny_date": row["ny_date"], "status": "failed",
-                           "reason": "exit_not_replaced", "outcome": "not_replaced"})
+            _append(root, {**base, "status": "submitted", "replacement_order_id": new.get("id"),
+                           "replacement_client_order_id": new.get("client_order_id") or row["replacement_client_order_id"],
+                           "outcome": "resolved"})
+        elif outcome in {"rejected", "not_replaced"}:
+            _append(root, {**base, "status": "failed", "reason": "exit_not_replaced", "outcome": "not_replaced"})
         else:
             lines.append(f"ALERT exit_replace_unresolved {row['symbol']}")
     return lines
@@ -331,11 +337,16 @@ def _run(root, cfg, policy, bridge, now, earnings) -> list[str]:
             outcome = None
         if outcome == "submitted":
             new = result.get("replacement") or {}
+            detail["replacement_client_order_id"] = new.get("client_order_id") or new_ref
             _append(root, _row(ref, symbol, trigger, cycle, "submitted", now, replacement_order_id=new.get("id"),
                                outcome="submitted", **detail))
             if ref not in new_today and not started:
                 new_today.add(ref)
             lines.append(f"EXIT_SUBMITTED {trigger} {symbol} {int(quantity)} @ {limit:.2f}")
+        elif outcome == "not_replaced":
+            # The leg filled or was cancelled first; reconciliation journals it.
+            _append(root, _row(ref, symbol, trigger, cycle, "failed", now, reason="exit_not_replaced",
+                               outcome="not_replaced", **detail))
         elif outcome == "rejected":
             _append(root, _row(ref, symbol, trigger, cycle, "failed", now, reason="exit_replace_rejected",
                                outcome="rejected", **detail))
