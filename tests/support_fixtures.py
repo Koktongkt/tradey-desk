@@ -10,6 +10,9 @@ def policy_config():
     # Runtime activation is exercised separately using the untouched checked-in config.
     for key in ('pending_entry_policy','max_pending_entry_parents','entry_expiry_policy'):
         cfg.pop(key,None)
+    # Mechanical exits are exercised by tests/test_exit_engine.py; legacy entry
+    # fixtures with fixed 09:58/15:38-ET clocks must not reach the exit stage.
+    cfg.pop('exit_policy',None)
     cfg["min_price_usd"] = 10
     return cfg
 
