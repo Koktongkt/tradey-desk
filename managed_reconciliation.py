@@ -93,7 +93,67 @@ def validate_exit(order, plan, order_class):
         require(filled == 0, 'managed_partial_exit_unsupported')
 
 
-def exit_legs(intent, orders, registry):
+EXIT_STREAM = 'private/exit_decisions.jsonl'
+EXIT_CORE = ('id', 'status', 'qty', 'filled_qty', 'filled_avg_price', 'filled_at', 'limit_price', 'stop_price',
+             'replaces', 'replaced_by', 'type', 'order_type', 'symbol', 'side')
+
+
+def exit_replacements(root, active_refs, *, readonly=False):
+    """Ledgered mechanical-exit replacements for active parents, keyed by new client id."""
+    path = Path(root) / EXIT_STREAM
+    if not path.exists():
+        return {}
+    import exit_ledger
+    rows = read_rows(path, readonly=readonly)
+    try:
+        exit_ledger.replacement_chain(rows)
+    except ValueError as error:
+        raise ReconciliationBlocked('exit_lineage_conflict') from error
+    found = {}
+    for row in rows:
+        if row.get('status') != 'submitted' or row.get('position_id') not in active_refs:
+            continue
+        new = row.get('replacement_client_order_id')
+        require(isinstance(new, str) and bool(new) and new not in found, 'exit_lineage_conflict')
+        found[new] = row
+    return found
+
+
+def validate_replacement(order, plan, row, order_class):
+    """A repriced take-profit: same leg identity except the ledgered limit price."""
+    require(isinstance(order, dict) and order.get('client_order_id') == row['replacement_client_order_id'])
+    require(order.get('symbol') == plan['symbol'] and order.get('side') == 'sell'
+            and order.get('position_intent') == 'sell_to_close' and order.get('order_class') == order_class)
+    require(number(order.get('qty')) == number(plan['quantity']))
+    require(order.get('type', order.get('order_type')) == 'limit')
+    require(number(order.get('limit_price')) == number(row['limit_price']))
+    require(order.get('replaces') == row.get('replaced_order_id') and bool(order.get('replaces')))
+    status = order.get('status')
+    require(status != 'partially_filled', 'managed_partial_exit_unsupported')
+    require(status in ACTIVE | TERMINAL | {'filled'})
+    filled = number(order.get('filled_qty'), zero=True)
+    if status == 'filled':
+        require(filled == number(plan['quantity']), 'managed_partial_exit_unsupported')
+        number(order.get('filled_avg_price'))
+        timestamp(order.get('filled_at'))
+    else:
+        require(filled == 0, 'managed_partial_exit_unsupported')
+
+
+def validate_leg(order, plan, order_class, replacements=None):
+    row = (replacements or {}).get(order.get('client_order_id')) if isinstance(order, dict) else None
+    if row is not None:
+        validate_replacement(order, plan, row, order_class)
+    else:
+        validate_exit(order, plan, order_class)
+
+
+def same_order(a, b):
+    return all(a.get(k) == b.get(k) for k in EXIT_CORE)
+
+
+def exit_legs(intent, orders, registry, replacements=None):
+    replacements = replacements or {}
     ref, plan = intent['client_order_id'], intent['plan']
     parent = orders[ref]
     require(parent.get('client_order_id') == ref and parent.get('symbol') == plan['symbol']
@@ -106,7 +166,7 @@ def exit_legs(intent, orders, registry):
     require(isinstance(legs, list) and len(legs) == 2)
     legs = list(legs)
     for leg in legs:
-        validate_exit(leg, plan, 'bracket')
+        validate_leg(leg, plan, 'bracket', replacements)
     for protection in registry:
         if protection['parent_client_order_id'] != ref:
             continue
@@ -125,6 +185,26 @@ def exit_legs(intent, orders, registry):
             validate_exit(leg, plan, 'oco')
             require(leg.get('time_in_force') == 'gtc')
         legs += [replacement] + children
+    by_id = {leg.get('id'): leg for leg in legs if leg.get('id')}
+    for new_ref, row in replacements.items():
+        if row['position_id'] != ref:
+            continue
+        order = orders[new_ref]
+        validate_replacement(order, plan, row, 'bracket')
+        old = by_id.get(order['replaces'])
+        present = [leg for leg in legs if leg['client_order_id'] == new_ref]
+        # The parent may list either the replaced leg or its replacement.
+        require(present if old is None else old.get('client_order_id') == row['replaced_client_order_id'],
+                'exit_lineage_conflict')
+        if present:
+            require(all(same_order(leg, order) for leg in present), 'managed_order_ownership_ambiguous')
+        else:
+            legs.append(order)
+            by_id[order.get('id')] = order
+    for leg in legs:
+        if leg.get('replaced_by'):
+            # A replaced leg is terminal and must have its ledgered successor.
+            require(leg.get('status') == 'replaced' and leg['replaced_by'] in by_id, 'exit_lineage_conflict')
     ids = [leg['client_order_id'] for leg in legs]
     require(len(set(ids)) == len(ids))
     for leg in legs:
@@ -183,12 +263,19 @@ def flatten_open(orders):
     return found
 
 
-def exact_order_lineage(orders):
-    """Every observed lookup ID belongs to exactly one parent, including closed exits."""
+def exact_order_lineage(orders, shared=frozenset()):
+    """Every observed lookup ID belongs to exactly one parent, including closed exits.
+
+    ``shared`` names ledgered exit replacements, read back directly and possibly
+    also nested under their parent; those may appear twice only as the same order.
+    """
     known = {}
     def visit(order):
         require(isinstance(order, dict), 'managed_evidence_invalid')
         ref = order.get('client_order_id')
+        if ref in shared and ref in known:
+            require(same_order(known[ref], order), 'managed_order_ownership_ambiguous')
+            return
         require(isinstance(ref, str) and bool(ref) and ref not in known,
                 'managed_order_ownership_ambiguous')
         known[ref] = order
@@ -290,7 +377,7 @@ def check_pending_entries(snapshot, pending, orders):
     return allowed
 
 
-def check_protection(snapshot, active, legs_by_parent, closing, pending_refs=()):
+def check_protection(snapshot, active, legs_by_parent, closing, pending_refs=(), replacements=None):
     opened = flatten_open(snapshot.get('open_orders'))
     allowed = set(pending_refs)
     for intent in active:
@@ -308,7 +395,7 @@ def check_protection(snapshot, active, legs_by_parent, closing, pending_refs=())
             if observed is not None:
                 require(observed.get('type', observed.get('order_type')) ==
                         leg.get('type', leg.get('order_type')), 'managed_protection_inconsistent')
-                validate_exit(observed, intent['plan'], leg['order_class'])
+                validate_leg(observed, intent['plan'], leg['order_class'], replacements)
                 require(observed.get('status') in ACTIVE, 'managed_protection_missing')
                 require(observed.get('time_in_force') == 'gtc', 'managed_protection_not_persistent')
                 represented = True
@@ -429,6 +516,8 @@ def _reconcile_detailed_locked(root: Path, broker, *, verify_only=False):
                 require(number(prior['filled_qty'], zero=True) == 0, 'managed_pending_entry_not_unfilled')
         refs = [i['client_order_id'] for i in active]
         refs += [r['protection_client_order_id'] for r in registry if r['parent_client_order_id'] in refs]
+        replacements = exit_replacements(root, {i['client_order_id'] for i in active}, readonly=verify_only)
+        refs += list(replacements)
         refs += [i['client_order_id'] for i in pending]
         require(len(refs) == len(set(refs)), 'managed_evidence_invalid')
         def read_snapshot():
@@ -438,7 +527,7 @@ def _reconcile_detailed_locked(root: Path, broker, *, verify_only=False):
             require(all(isinstance(o, dict) for o in snapshot['orders']))
             orders = {o.get('client_order_id'): o for o in snapshot['orders']}
             require(set(orders) == set(refs) and len(orders) == len(refs))
-            return snapshot, orders, exact_order_lineage(orders)
+            return snapshot, orders, exact_order_lineage(orders, frozenset(replacements))
 
         snapshot, orders, known_orders = read_snapshot()
         for intent in pending:
@@ -532,14 +621,14 @@ def _reconcile_detailed_locked(root: Path, broker, *, verify_only=False):
         for intent in active:
             ref = intent['client_order_id']
             plan = intent['plan']
-            legs = exit_legs(intent, orders, registry)
+            legs = exit_legs(intent, orders, registry, replacements)
             legs_by_parent[ref] = legs
             fills = [leg for leg in legs if leg['status'] == 'filled']
             if not fills:
                 continue
             fill = fills[0]
             key = hashlib.sha256(f"{ref}|{fill['client_order_id']}|{fill['filled_at']}".encode()).hexdigest()
-            updates.append(dict(timestamp=fill['filled_at'], symbol=plan['symbol'], action='SELL', entry=float(fill['filled_avg_price']), quantity=float(fill['filled_qty']), dollar_basis=float(Decimal(fill['filled_avg_price']) * Decimal(fill['filled_qty'])), stop=plan['stop'], target=plan['target'], status='filled', parent_client_order_id=ref, exit_client_order_id=fill['client_order_id'], closure_key=key, exit_reason='protective_stop' if fill['type'] == 'stop' else 'take_profit', **confirmed_fill_metadata(fill, {k: v for k, v in private_lineage(intent).items() if k != 'parent_client_order_id'})))
+            updates.append(dict(timestamp=fill['filled_at'], symbol=plan['symbol'], action='SELL', entry=float(fill['filled_avg_price']), quantity=float(fill['filled_qty']), dollar_basis=float(Decimal(fill['filled_avg_price']) * Decimal(fill['filled_qty'])), stop=plan['stop'], target=plan['target'], status='filled', parent_client_order_id=ref, exit_client_order_id=fill['client_order_id'], closure_key=key, exit_reason=replacements[fill['client_order_id']]['trigger'] if fill['client_order_id'] in replacements else 'protective_stop' if fill['type'] == 'stop' else 'take_profit', **confirmed_fill_metadata(fill, {k: v for k, v in private_lineage(intent).items() if k != 'parent_client_order_id'})))
         known = {r.get('closure_key') for r in journal}
         if verify_only:
             require(not updates, 'managed_repair_required')
@@ -555,7 +644,7 @@ def _reconcile_detailed_locked(root: Path, broker, *, verify_only=False):
         check_exact_open_lineage(snapshot, known_orders)
         pending_refs = check_pending_entries(snapshot, pending, orders)
         check_protection(snapshot, active, legs_by_parent,
-                         {r['parent_client_order_id'] for r in updates}, pending_refs)
+                         {r['parent_client_order_id'] for r in updates}, pending_refs, replacements)
         written = []
         for row in updates:
             if row['closure_key'] not in known:

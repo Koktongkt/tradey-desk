@@ -1042,6 +1042,20 @@ def managed_entry_intents(ledger: list[dict[str, Any]], intents: list[dict[str, 
     ]
 
 
+def _exit_trigger(root: Path, client_order_id: str) -> str | None:
+    """Mechanical-exit trigger for a ledgered replacement order, if any."""
+    path = Path(root) / "private" / "exit_decisions.jsonl"
+    if not path.exists():
+        return None
+    import exit_ledger
+    try:
+        rows = exit_ledger.rows(Path(root))
+        exit_ledger.replacement_chain(rows)
+    except Exception as error:
+        raise RuntimeError("managed_exit_reconciliation_invalid") from error
+    return exit_ledger.trigger_for(rows, client_order_id)
+
+
 def reconcile_managed_exits(ledger_path, intents_path, journal_path, broker=None):
     # Broker reads + closure-key computation stay outside the append lock so two
     # concurrent reconciles can race; the dedicated append-section lock below
@@ -1147,6 +1161,7 @@ def _reconcile_managed_exits_locked(
         closure_key = hashlib.sha256(f"{ref}|{leg_ref}|{filled_at}".encode()).hexdigest()
         order_type = str(leg.get("type") or leg.get("order_type") or "").lower()
         exit_reason = "protective_stop" if order_type == "stop" else "take_profit" if order_type == "limit" else "protective_exit"
+        exit_reason = _exit_trigger(ledger_path.parent, leg_ref) or exit_reason
         row = {
             "timestamp": filled_at, "symbol": symbol, "action": "SELL",
             "entry": float(fill_price), "quantity": float(quantity),

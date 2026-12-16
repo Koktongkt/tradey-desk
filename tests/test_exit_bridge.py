@@ -2,7 +2,6 @@ import asyncio
 import sys
 import unittest
 from pathlib import Path
-from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import broker_mcp_bridge as bridge  # noqa: E402
@@ -28,10 +27,6 @@ class FakeAlpaca:
 
     def writes(self):
         return [c for c in self.calls if c[0] in WRITES]
-
-
-async def NO_SLEEP(seconds):
-    return None
 
 
 def run(alpaca, op, payload):
@@ -86,72 +81,12 @@ class RepriceExitTests(unittest.TestCase):
             self.assertEqual(a.calls, [])
 
 
-FALLBACK = {"symbol": "GEO", "quantity": 15, "limit_price": "31.40", "client_order_id": "tp-ref-b1",
-            "order_ids": ["tp-1", "sl-1"]}
-
-
-class ExitFallbackTests(unittest.TestCase):
-    def fake(self, statuses, positions_qty=("15", "15")):
-        state = {"pos": list(positions_qty), "orders": dict(statuses)}
-
-        def get_order(values):
-            oid = values["order_id"]
-            base = OLD if oid == "tp-1" else STOP
-            return {**base, "status": state["orders"][oid]}
-
-        def positions(values):
-            qty = state["pos"].pop(0) if len(state["pos"]) > 1 else state["pos"][0]
-            return [{"symbol": "GEO", "qty": qty, "side": "long"}]
-
-        def cancel(values):
-            state["orders"][values["order_id"]] = "canceled"
-            if values["order_id"] == "tp-1":
-                state["orders"]["sl-1"] = "canceled"
-            return {}
-        placed = {"id": "b-1", "client_order_id": "tp-ref-b1", "symbol": "GEO", "side": "sell", "qty": "15",
-                  "status": "new", "type": "limit", "limit_price": "31.40"}
-        return FakeAlpaca({"get_order_by_id": get_order, "get_all_positions": positions,
-                           "cancel_order_by_id": cancel, "place_stock_order": placed,
-                           "get_order_by_client_id": placed})
-
-    def test_cancel_confirm_then_simple_limit_sell(self):
-        a = self.fake({"tp-1": "new", "sl-1": "held"})
-        with patch.object(bridge.asyncio, "sleep", new=NO_SLEEP):
-            out = run(a, "exit_fallback", FALLBACK)
-        self.assertEqual([c[0] for c in a.writes()], ["cancel_order_by_id", "place_stock_order"])
-        self.assertEqual(a.writes()[1][1], {"symbol": "GEO", "side": "sell", "type": "limit", "qty": 15,
-                                            "time_in_force": "day", "limit_price": "31.40",
-                                            "client_order_id": "tp-ref-b1", "position_intent": "sell_to_close"})
-        self.assertEqual(out["placed"]["id"], "b-1")
-
-    def test_position_change_aborts_without_placement(self):
-        a = self.fake({"tp-1": "new", "sl-1": "held"}, positions_qty=("15", "10"))
-        with patch.object(bridge.asyncio, "sleep", new=NO_SLEEP):
-            with self.assertRaisesRegex(RuntimeError, "exit_fallback_unsafe"):
-                run(a, "exit_fallback", FALLBACK)
-        self.assertNotIn("place_stock_order", [c[0] for c in a.calls])
-
-    def test_leg_not_terminal_aborts_without_placement(self):
-        a = self.fake({"tp-1": "new", "sl-1": "held"})
-        a.handlers["cancel_order_by_id"] = lambda values: {}
-        with patch.object(bridge.asyncio, "sleep", new=NO_SLEEP):
-            with self.assertRaisesRegex(RuntimeError, "exit_fallback_unsafe"):
-                run(a, "exit_fallback", FALLBACK)
-        self.assertNotIn("place_stock_order", [c[0] for c in a.calls])
-
-    def test_stop_left_live_is_cancelled_too(self):
-        a = self.fake({"tp-1": "new", "sl-1": "held"})
-        statuses = {"tp-1": "new", "sl-1": "held"}
-
-        def cancel_one(values):
-            statuses[values["order_id"]] = "canceled"
-            return {}
-        a.handlers["cancel_order_by_id"] = cancel_one
-        a.handlers["get_order_by_id"] = lambda v: {**(OLD if v["order_id"] == "tp-1" else STOP),
-                                                   "status": statuses[v["order_id"]]}
-        with patch.object(bridge.asyncio, "sleep", new=NO_SLEEP):
-            run(a, "exit_fallback", FALLBACK)
-        self.assertEqual([c[1]["order_id"] for c in a.writes() if c[0] == "cancel_order_by_id"], ["tp-1", "sl-1"])
+class NoFallbackTests(unittest.TestCase):
+    def test_fallback_operation_is_not_exposed(self):
+        a = FakeAlpaca({})
+        with self.assertRaisesRegex(RuntimeError, "unknown operation"):
+            run(a, "exit_fallback", {"symbol": "GEO"})
+        self.assertEqual(a.calls, [])
 
 
 class ExitSnapshotTests(unittest.TestCase):

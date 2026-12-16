@@ -69,7 +69,8 @@
    "test_exit_policy",
    "test_exit_earnings",
    "test_exit_bridge",
-   "test_exit_ledger"
+   "test_exit_ledger",
+   "test_exit_reconciliation"
   ],
   "scenario": [
    "test_autotrader_reconciliation",
