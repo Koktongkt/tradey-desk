@@ -1,59 +1,94 @@
 {
-  "revision": "69587777f1d7f41b76f41f686cf21d67d6a0b92b",
-  "checkout_head_at_verification": "69587777f1d7f41b76f41f686cf21d67d6a0b92b",
-  "selected_files_verified": 212,
+  "revision": "1b686390c81a1f8a04c2768d8893620527f00c4d",
+  "checkout_head_at_verification": "1b686390c81a1f8a04c2768d8893620527f00c4d",
+  "selected_files_verified": 223,
   "git_tree_sha256_match": true,
   "analysis_snapshot_bytes_match": true,
   "worktree_source_bytes_match": true,
   "scope_partition_matches_git_tree": true,
-  "tracked_paths_at_revision": 331,
-  "excluded_tracked_paths": 119,
-  "source_word_count": 228858,
-  "independent_second_build": "fresh copy of snapshot re-extracted and re-clustered in separate scratch dir: raw extraction and all 228 community memberships identical",
+  "tracked_paths_at_revision": 344,
+  "excluded_tracked_paths": 121,
+  "source_word_count": 237250,
+  "independent_second_build": "fresh copy of snapshot re-extracted and re-clustered in separate scratch dir: raw extraction identical and all 220 community memberships identical",
   "graph_counts": {
-    "nodes": 5649,
-    "edges": 14592,
-    "communities": 228
+    "nodes": 5904,
+    "edges": 15250,
+    "communities": 220
   },
   "raw_counts": {
-    "nodes": 5586,
-    "edges": 15177
+    "nodes": 5840,
+    "edges": 15856
   },
   "raw_confidence_counts": {
-    "EXTRACTED": 14242,
-    "INFERRED": 935
+    "EXTRACTED": 14905,
+    "INFERRED": 951
   },
   "required_static_edges_verified": true,
   "required_static_edges": [
     [
       "alpha_radar_live_research",
       "alpha_radar_focused_retrieval",
-      "L2234"
+      "L2230"
     ],
     [
       "alpha_radar_live_research",
       "alpha_radar_gather_evidence",
-      "L2263"
+      "L2259"
     ],
     [
       "alpha_radar_live_research",
       "alpha_radar_synthesize_candidate",
-      "L2543"
+      "L2539"
     ],
     [
       "run_cycle_main",
       "run_cycle_scheduled_slot",
-      "L273"
+      "L319"
     ],
     [
       "run_cycle_main",
       "run_cycle_in_window",
-      "L275"
+      "L321"
     ],
     [
       "run_cycle_main",
       "run_cycle_execute",
-      "L278"
+      "L324"
+    ],
+    [
+      "autotrader_run_locked",
+      "exit_engine_resolve_pending",
+      "L1587"
+    ],
+    [
+      "autotrader_run_locked",
+      "exit_engine_run_exit_stage",
+      "L1624"
+    ],
+    [
+      "exit_engine_run_exit_stage",
+      "exit_engine_run",
+      "L206"
+    ],
+    [
+      "exit_engine_run",
+      "exit_policy_decide",
+      "L260"
+    ],
+    [
+      "exit_engine_append",
+      "exit_ledger_append",
+      "L89"
+    ],
+    [
+      "broker_mcp_bridge_operation",
+      "broker_mcp_bridge_exit_operation",
+      "L185"
+    ],
+    [
+      "managed_reconciliation_reconcile_detailed_locked",
+      "managed_reconciliation_exit_replacements",
+      "L526"
     ]
   ],
   "browser_hash_bindings_verified": true,

@@ -1,121 +1,123 @@
-Pinned source revision: 69587777f1d7f41b76f41f686cf21d67d6a0b92b
+Pinned source revision: 1b686390c81a1f8a04c2768d8893620527f00c4d
 AST/import/containment links, not a runtime execution trace. No edges authored by this audit.
-Queries: real `graphify query` (graphifyy==0.9.75, default BFS depth=2, default budget) against a scratch copy of this graph.json (5649 nodes).
-Raw call edges below are copied verbatim from EXTRACTION_AUDIT.json (directed source->target as extracted). Call-site line check against `git show REV:file`: 122/123 lines contain the callee name; the remaining 1 (entry_authority.py:L149 -> json_parsing.canonical_bytes) is an aliased import `canonical_bytes as _canonical`.
+Queries: real `graphify query` (graphifyy==0.9.75, default BFS depth=2, default budget) against a scratch copy of this graph.json (5904 nodes).
+Raw call edges below are copied verbatim from EXTRACTION_AUDIT.json (directed source->target as extracted). Call-site line check against `git show REV:file`: 201/202 unique edges' source lines contain the callee name; the remaining mismatch (entry_authority.py:L149 -> json_parsing.canonical_bytes) is an aliased import `from json_parsing import canonical_bytes as _canonical` (entry_authority.py:L7): [["entry_authority.py", "L149", "json_parsing_canonical_bytes", "canonical_bytes", "proposal_json=_canonical(proposal).decode(),evidence_id=evidence_id,"]]
+The exit-engine bridge call `bridge("reprice_exit", ...)` (exit_engine.py:L333) goes through a callable parameter, so the AST produces no call edge to broker_mcp_bridge for it.
+String-dispatched broker operations: reprice_exit, replace_order_by_id have NO graph node (they are operation-name strings / remote MCP tool names, not Python symbols). Source-text facts at the pin (verified via git show, not graph edges):
+  broker_mcp_bridge.py:L184: if op in {"exit_snapshot","reprice_exit","exit_readback"}:
+  broker_mcp_bridge.py:L431: if op=="reprice_exit":
+  broker_mcp_bridge.py:L435: try:await a.call("replace_order_by_id",{"order_id":order_id,"limit_price":price,"client_order_id":ref})
+  exit_engine.py:L333: result = bridge("reprice_exit", {"order_id": str(tp.get("id")), "client_order_id": new_ref,
 
 $ graphify query alpha_radar live_research synthesize_candidate gather_evidence focused_retrieval
-Graph: graphify-out/graph.json (5649 nodes) | Traversal: BFS depth=2 | Start: ['Live research radar. Writes qualified candidate dossiers; never orders.', 'synthesize()', 'gather()', 'alpha_radar.py', '.candidate()', 'evidence()', 'focused()', 'live_research()', 'RadarPolicyTests', 'research_extraction.py', 'RetrievalImprovements'] | 1308 nodes found
+Graph: graphify-out/graph.json (5904 nodes) | Traversal: BFS depth=2 | Start: ['Live research radar. Writes qualified candidate dossiers; never orders.', 'synthesize()', 'gather()', 'alpha_radar.py', '.candidate()', 'evidence()', 'focused()', 'live_research()', 'RadarPolicyTests', 'research_extraction.py', 'RetrievalImprovements'] | 1318 nodes found
 
-[!] TRUNCATED: showing 63 of 1308 nodes (~2000-token budget). The answer may be among the 1245 cut nodes — raise the token budget (CLI: --budget) or narrow the query (e.g. context_filter=['call'], or get_node for a specific symbol).
+[!] TRUNCATED: showing 63 of 1318 nodes (~2000-token budget). The answer may be among the 1255 cut nodes — raise the token budget (CLI: --budget) or narrow the query (e.g. context_filter=['call'], or get_node for a specific symbol).
 
-NODE Live research radar. Writes qualified candidate dossiers; never orders. [src=alpha_radar.py loc=L2 community=Radar Candidate Policy]
+NODE Live research radar. Writes qualified candidate dossiers; never orders. [src=alpha_radar.py loc=L2 community=Live Radar Research Core]
 NODE synthesize() [src=tests/test_earnings_identity_evidence.py loc=L365 community=Radar Identity Handoff]
-NODE gather() [src=tests/test_alpha_radar.py loc=L933 community=Radar Research Tests]
-NODE alpha_radar.py [src=alpha_radar.py loc=L1 community=Radar Candidate Policy]
+NODE gather() [src=tests/test_alpha_radar.py loc=L959 community=Radar Research Tests]
+NODE alpha_radar.py [src=alpha_radar.py loc=L1 community=Live Radar Research Core]
 NODE .candidate() [src=tests/test_candidate_alternatives.py loc=L64 community=Candidate Alternatives Tests]
-NODE evidence() [src=tests/test_candidate_alternatives.py loc=L150 community=Candidate Alternatives Tests]
+NODE evidence() [src=tests/test_candidate_alternatives.py loc=L150 community=Broker Order Collection]
 NODE focused() [src=tests/test_research_budget.py loc=L169 community=Research Budget Guards]
-NODE live_research() [src=alpha_radar.py loc=L2173 community=Live Research Recovery]
+NODE live_research() [src=alpha_radar.py loc=L2169 community=Live Radar Research Core]
 NODE RadarPolicyTests [src=tests/test_opportunity_radar.py loc=L24 community=Opportunity Radar Policy Tests]
 NODE research_extraction.py [src=research_extraction.py loc=L1 community=Research Extraction Dispatch]
 NODE RetrievalImprovements [src=tests/test_retrieval_improvements.py loc=L15 community=Retrieval Concurrency Tests]
-NODE json [src= loc= community=Shared Test Imports]
-NODE pathlib [src= loc= community=Shared Test Imports]
+NODE json [src= loc= community=Workflow Test Imports]
+NODE pathlib [src= loc= community=Offline Test Guard Imports]
 NODE retain_article() [src=retained_article.py loc=L22 community=Retained Recovery Tests]
-NODE subprocess [src= loc= community=Shared Test Imports]
-NODE time [src= loc= community=Extraction Parsing Utilities]
-NODE hashlib [src= loc= community=Shared Test Imports]
-NODE error() [src=extraction_worker.py loc=L17 community=Research Deadline Enrichment]
-NODE Any [src= loc= community=Candidate Evidence Qualification]
-NODE original_text() [src=retained_article.py loc=L48 community=Retained Recovery Tests]
+NODE subprocess [src= loc= community=Workflow Test Imports]
+NODE time [src= loc= community=Offline Test Guard Imports]
+NODE error() [src=extraction_worker.py loc=L17 community=Opportunity Admin Claims]
+NODE hashlib [src= loc= community=Workflow Test Imports]
+NODE Any [src= loc= community=Live Radar Research Core]
+NODE original_text() [src=retained_article.py loc=L48 community=Opportunity Workflow Scenarios]
 NODE OpportunityAdminError [src=opportunity_admin.py loc=L72 community=Opportunity Admin Claims]
 NODE resolve_event() [src=opportunity_identity.py loc=L309 community=Opportunity Identity Tests]
-NODE OpportunityStateError [src=opportunity_state.py loc=L59 community=Opportunity State Validation]
-NODE validate_observation() [src=publication_observation.py loc=L579 community=Publication Observation Validation]
-NODE re [src= loc= community=Extraction Parsing Utilities]
-NODE test_alpha_radar.py [src=tests/test_alpha_radar.py loc=L1 community=Shared Test Imports]
-NODE contextlib [src= loc= community=Shared Test Imports]
+NODE OpportunityStateError [src=opportunity_state.py loc=L59 community=Opportunity Index Core]
+NODE validate_observation() [src=publication_observation.py loc=L579 community=Publication Observation Tests]
+NODE re [src= loc= community=Research Deadline Enrichment]
+NODE test_alpha_radar.py [src=tests/test_alpha_radar.py loc=L1 community=Workflow Test Imports]
+NODE contextlib [src= loc= community=Workflow Test Imports]
+NODE earnings_calendar.py [src=earnings_calendar.py loc=L1 community=Research Deadline Enrichment]
 NODE extraction_compat.py [src=extraction_compat.py loc=L1 community=Extraction Provider Compatibility]
 NODE publication_recovery.py [src=publication_recovery.py loc=L1 community=Publication Recovery Selection]
-NODE earnings_calendar.py [src=earnings_calendar.py loc=L1 community=Extraction Parsing Utilities]
-NODE publication_interpreter.py [src=publication_interpreter.py loc=L1 community=Extraction Parsing Utilities]
 NODE read_jsonl() [src=sqlite_ledger.py loc=L570 community=SQLite Durable Journals]
-NODE publisher_domain() [src=alpha_radar.py loc=L123 community=Publisher URL Rescue]
-NODE market_data.py [src=market_data.py loc=L1 community=Runtime Credential Mechanics]
-NODE earnings_identity_acquisition.py [src=earnings_identity_acquisition.py loc=L1 community=Earnings Identity Resolution]
+NODE publication_interpreter.py [src=publication_interpreter.py loc=L1 community=Publication Recovery Selection]
+NODE publisher_domain() [src=alpha_radar.py loc=L122 community=Thin Candidate URL Rescue]
+NODE market_data.py [src=market_data.py loc=L1 community=Research Deadline Enrichment]
+NODE earnings_identity_acquisition.py [src=earnings_identity_acquisition.py loc=L1 community=Research Deadline Enrichment]
 NODE CandidateAlternativesTests [src=tests/test_candidate_alternatives.py loc=L17 community=Candidate Alternatives Tests]
 NODE radar_memory.py [src=radar_memory.py loc=L1 community=Radar Research Memory]
 NODE .run_research() [src=tests/test_opportunity_radar.py loc=L62 community=Opportunity Radar Policy Tests]
+NODE typing [src= loc= community=Keenable Extraction Worker]
 NODE AcquisitionResearchTests [src=tests/test_acquisition_research.py loc=L34 community=Acquisition Research Tests]
 NODE focused_pipeline.py [src=focused_pipeline.py loc=L1 community=Focused URL Allocation]
 NODE evaluate_publication() [src=publication_observation.py loc=L717 community=Publication Observation Tests]
-NODE test_opportunity_workflow.py [src=tests/test_opportunity_workflow.py loc=L1 community=Shared Test Imports]
-NODE enrichment_diagnostics.py [src=enrichment_diagnostics.py loc=L1 community=Cycle Dashboard Orchestration]
-NODE _load_binding() [src=opportunity_identity.py loc=L217 community=Opportunity Identity Binding]
-NODE typing [src= loc= community=Extraction Parsing Utilities]
+NODE test_opportunity_workflow.py [src=tests/test_opportunity_workflow.py loc=L1 community=Workflow Test Imports]
+NODE enrichment_diagnostics.py [src=enrichment_diagnostics.py loc=L1 community=Research Deadline Enrichment]
+NODE _load_binding() [src=opportunity_identity.py loc=L217 community=Opportunity Identity Binding Evidence]
 NODE prepare_publication_evidence() [src=publication_observation.py loc=L629 community=Publication Observation Validation]
-NODE test_opportunity_radar.py [src=tests/test_opportunity_radar.py loc=L1 community=Shared Test Imports]
-NODE urllib_parse [src= loc= community=Extraction Parsing Utilities]
-NODE candidate_policy() [src=opportunity_state.py loc=L1038 community=Radar Candidate Policy]
-NODE test_research_budget.py [src=tests/test_research_budget.py loc=L1 community=Research Budget Context]
-NODE synthesize_candidate() [src=alpha_radar.py loc=L2600 community=Research Deadline Enrichment]
-NODE validate_structured_page() [src=alpha_radar.py loc=L898 community=Radar Source Validation]
-NODE dataclasses [src= loc= community=Earnings Identity Resolution]
-NODE test_retained_recovery.py [src=tests/test_retained_recovery.py loc=L1 community=Shared Test Imports]
-NODE extraction_contract.py [src=extraction_contract.py loc=L1 community=Extraction Parsing Utilities]
-NODE _locator() [src=opportunity_identity.py loc=L83 community=Earnings Identity Resolution]
+NODE test_opportunity_radar.py [src=tests/test_opportunity_radar.py loc=L1 community=Workflow Test Imports]
+NODE urllib_parse [src= loc= community=Provider Gateway Classification]
+NODE dataclasses [src= loc= community=Opportunity Test Fixtures]
+NODE candidate_policy() [src=opportunity_state.py loc=L1038 community=Dossier Policy Retry Binding]
+NODE test_research_budget.py [src=tests/test_research_budget.py loc=L1 community=Offline Research Budget Fixtures]
+NODE synthesize_candidate() [src=alpha_radar.py loc=L2596 community=Live Radar Research Core]
+NODE validate_structured_page() [src=alpha_radar.py loc=L894 community=Radar Source Validation]
+NODE test_retained_recovery.py [src=tests/test_retained_recovery.py loc=L1 community=Offline Test Guard Imports]
+NODE extraction_contract.py [src=extraction_contract.py loc=L1 community=Discovery Pipeline Modules]
+NODE _locator() [src=opportunity_identity.py loc=L83 community=Opportunity Identity Binding Evidence]
 NODE ResearchDeadlineExceeded [src=research_budget.py loc=L11 community=Research Deadline Enrichment]
-NODE test_research_memory_radar.py [src=tests/test_research_memory_radar.py loc=L1 community=Shared Test Imports]
-NODE filter_evidence() [src=alpha_radar.py loc=L1292 community=Live Research Recovery]
-NODE main_with_args() [src=alpha_radar.py loc=L2836 community=Radar Candidate Policy]
-NODE prepare_candidate() [src=alpha_radar.py loc=L2139 community=Radar Candidate Policy]
-NODE test_focused_reuse.py [src=tests/test_focused_reuse.py loc=L1 community=Shared Test Imports]
-NODE test_research_extraction.py [src=tests/test_research_extraction.py loc=L1 community=Extraction Parsing Utilities]
-... (truncated — 1245 more nodes cut by ~2000-token budget. Narrow with context_filter=['call'] or use get_node for a specific symbol)
-
+NODE test_research_memory_radar.py [src=tests/test_research_memory_radar.py loc=L1 community=Workflow Test Imports]
+NODE zoneinfo [src= loc= community=Earnings Facts Fixtures]
+NODE filter_evidence() [src=alpha_radar.py loc=L1288 community=Thin Candidate URL Rescue]
+NODE main_with_args() [src=alpha_radar.py loc=L2832 community=Live Radar Research Core]
+NODE prepare_candidate() [src=alpha_radar.py loc=L2135 community=Live Radar Research Core]
+NODE test_focused_reuse.py [src=tests/test_focused_reuse.py loc=L1 community=Offline Test Guard Imports]
+... (truncated — 1255 more nodes cut by ~2000-token budget. Narrow with context_filter=['call'] or use get_node for a specific symbol)
 
 $ graphify query run_cycle scheduled_slot in_window main execute
-Graph: graphify-out/graph.json (5649 nodes) | Traversal: BFS depth=2 | Start: ['main()', 'execute()', 'scheduled_slot()', 'CycleTests', 'InterpreterTests', 'run()', '.test_next_slot_retry_is_reporting_only_with_stable_run_identity()', '.test_subminimum_window_never_launches_initial_or_alternative()'] | 302 nodes found
+Graph: graphify-out/graph.json (5904 nodes) | Traversal: BFS depth=2 | Start: ['main()', 'execute()', 'Cycle', 'InterpreterTests', 'run()', 'scheduled_slot()', '.test_next_slot_retry_is_reporting_only_with_stable_run_identity()', '.test_subminimum_window_never_launches_initial_or_alternative()'] | 269 nodes found
 
-[!] TRUNCATED: showing 52 of 302 nodes (~2000-token budget). The answer may be among the 250 cut nodes — raise the token budget (CLI: --budget) or narrow the query (e.g. context_filter=['call'], or get_node for a specific symbol).
+[!] TRUNCATED: showing 50 of 269 nodes (~2000-token budget). The answer may be among the 219 cut nodes — raise the token budget (CLI: --budget) or narrow the query (e.g. context_filter=['call'], or get_node for a specific symbol).
 
-NODE main() [src=run_cycle.py loc=L271 community=Cycle Dashboard Orchestration]
-NODE execute() [src=run_cycle.py loc=L202 community=Cycle Dashboard Orchestration]
-NODE scheduled_slot() [src=run_cycle.py loc=L261 community=Cycle Dashboard Orchestration]
-NODE CycleTests [src=tests/test_cycle.py loc=L12 community=Cycle Cadence Tests]
+NODE main() [src=run_cycle.py loc=L317 community=Run Cycle Entrypoint Audit]
+NODE execute() [src=run_cycle.py loc=L246 community=Run Cycle Entrypoint Audit]
+NODE Cycle [src= loc= community=Exit Engine Ledger Stage]
 NODE InterpreterTests [src=tests/test_publication_interpreter.py loc=L35 community=Publication Interpreter Tests]
-NODE run() [src=autotrader.py loc=L1527 community=Autotrader Order Proposals]
+NODE run() [src=tests/test_exit_bridge.py loc=L32 community=Exit Bridge Reprice Tests]
+NODE scheduled_slot() [src=run_cycle.py loc=L307 community=Run Cycle Entrypoint Audit]
 NODE .test_next_slot_retry_is_reporting_only_with_stable_run_identity() [src=tests/test_watchdog_workflow.py loc=L795 community=Daily Watchdog Tests]
 NODE .test_subminimum_window_never_launches_initial_or_alternative() [src=tests/test_candidate_alternatives.py loc=L210 community=Candidate Alternatives Tests]
-NODE autotrader.py [src=autotrader.py loc=L1 community=Autotrader Order Proposals]
-NODE _run_locked() [src=autotrader.py loc=L1544 community=Autotrader Order Proposals]
 NODE run_watchdog() [src=watchdog/cli.py loc=L271 community=Watchdog Workflow Tests]
-NODE error() [src=extraction_worker.py loc=L17 community=Research Deadline Enrichment]
 NODE read_report() [src=watchdog/store.py loc=L463 community=Watchdog Persistence Reports]
 NODE CandidateAlternativesTests [src=tests/test_candidate_alternatives.py loc=L17 community=Candidate Alternatives Tests]
+NODE run_cycle.py [src=run_cycle.py loc=L1 community=Run Cycle Entrypoint Audit]
 NODE .invoke() [src=tests/test_publication_interpreter.py loc=L36 community=Publication Interpreter Tests]
-NODE pending_alerts() [src=watchdog/store.py loc=L238 community=Watchdog Persistence Reports]
-NODE lock() [src=entry_state.py loc=L17 community=Opportunity Admin Claims]
-NODE run_cycle.py [src=run_cycle.py loc=L1 community=Cycle Dashboard Orchestration]
+NODE pending_alerts() [src=watchdog/store.py loc=L238 community=Watchdog Workflow Tests]
 NODE .research_fixture() [src=tests/test_candidate_alternatives.py loc=L19 community=Candidate Alternatives Tests]
-NODE test_publication_interpreter.py [src=tests/test_publication_interpreter.py loc=L1 community=Shared Test Imports]
-NODE _run_in_root() [src=tests/test_blocker_diagnostics.py loc=L140 community=Execution Blocker Diagnostics]
+NODE operation() [src=broker_mcp_bridge.py loc=L183 community=Broker MCP Bridge]
+NODE test_publication_interpreter.py [src=tests/test_publication_interpreter.py loc=L1 community=Offline Test Guard Imports]
 NODE .candidate() [src=tests/test_candidate_alternatives.py loc=L64 community=Candidate Alternatives Tests]
 NODE .adapters() [src=tests/test_watchdog_workflow.py loc=L737 community=Daily Watchdog Tests]
-NODE run_owned() [src=dashboard_process.py loc=L14 community=Cycle Dashboard Orchestration]
-NODE test_cycle.py [src=tests/test_cycle.py loc=L1 community=Shared Test Imports]
+NODE run_owned() [src=dashboard_process.py loc=L14 community=Dashboard MCP Entrypoint]
 NODE .thesis_adapters() [src=tests/test_watchdog_workflow.py loc=L150 community=Daily Watchdog Tests]
+NODE test_exit_bridge.py [src=tests/test_exit_bridge.py loc=L1 community=Exit Bridge Reprice Tests]
 NODE DailyWorkflowTests [src=tests/test_watchdog_workflow.py loc=L736 community=Daily Watchdog Tests]
-NODE read_source_state() [src=watchdog/store.py loc=L355 community=Watchdog Store Reports]
-NODE parse_failure_event() [src=run_cycle.py loc=L153 community=Cycle Dashboard Orchestration]
-NODE SpendingStateError [src=earnings_spending.py loc=L50 community=Radar Candidate Policy]
-NODE audit_result() [src=run_cycle.py loc=L160 community=Cycle Dashboard Orchestration]
-NODE SpendingPersistenceError [src=earnings_spending.py loc=L38 community=Autotrader Order Proposals]
+NODE read_source_state() [src=watchdog/store.py loc=L355 community=Daily Watchdog Tests]
+NODE audit_result() [src=run_cycle.py loc=L201 community=Run Cycle Entrypoint Audit]
+NODE parse_failure_event() [src=run_cycle.py loc=L194 community=Run Cycle Entrypoint Audit]
+NODE exit_cycle() [src=exit_policy.py loc=L96 community=Exit Engine Ledger Stage]
 NODE model() [src=tests/test_candidate_alternatives.py loc=L89 community=Candidate Alternatives Tests]
-NODE in_window() [src=run_cycle.py loc=L195 community=Cycle Dashboard Orchestration]
-NODE parse_order_events() [src=run_cycle.py loc=L144 community=Cycle Dashboard Orchestration]
+NODE in_window() [src=run_cycle.py loc=L239 community=Dashboard MCP Entrypoint]
+NODE parse_order_events() [src=run_cycle.py loc=L185 community=Run Cycle Entrypoint Audit]
 NODE .test_long_url_overhead_and_escaping_never_widen_transport() [src=tests/test_publication_interpreter.py loc=L82 community=Publication Interpreter Tests]
-NODE Path [src= loc= community=Cycle Dashboard Orchestration]
+NODE parse_exit_lines() [src=run_cycle.py loc=L136 community=Run Cycle Entrypoint Audit]
+NODE Path [src= loc= community=Run Cycle Entrypoint Audit]
+NODE .test_unchanged_old_leg_and_no_replacement_is_typed_rejection() [src=tests/test_exit_bridge.py loc=L51 community=Exit Bridge Reprice Tests]
 NODE .test_compact_original_exact_and_hidden_conflicts_cannot_downgrade() [src=tests/test_publication_interpreter.py loc=L71 community=Publication Interpreter Tests]
 NODE .test_compact_reservations_precede_expansion_for_all_five_candidates() [src=tests/test_publication_interpreter.py loc=L61 community=Publication Interpreter Tests]
 NODE .test_duplicate_member_ids_taint_only_that_member() [src=tests/test_publication_interpreter.py loc=L146 community=Publication Interpreter Tests]
@@ -131,82 +133,150 @@ NODE .test_large_pages_share_encoded_bytes_but_originals_own_validation() [src=t
 NODE .test_legitimate_unknown_absent_marker_still_recovers() [src=tests/test_publication_interpreter.py loc=L281 community=Publication Interpreter Tests]
 NODE .test_mixed_refusal_unknown_and_valid_observation_are_isolated() [src=tests/test_publication_interpreter.py loc=L259 community=Publication Interpreter Tests]
 NODE .test_normalization_does_not_manufacture_a_date() [src=tests/test_publication_interpreter.py loc=L182 community=Publication Interpreter Tests]
-... (truncated — 250 more nodes cut by ~2000-token budget. Narrow with context_filter=['call'] or use get_node for a specific symbol)
-
+NODE .test_projected_lost_exact_timestamp_cannot_downgrade_at_boundary() [src=tests/test_publication_interpreter.py loc=L217 community=Publication Interpreter Tests]
+... (truncated — 219 more nodes cut by ~2000-token budget. Narrow with context_filter=['call'] or use get_node for a specific symbol)
 
 $ graphify query opportunity_identity entry_authority research_memory
-Graph: graphify-out/graph.json (5649 nodes) | Traversal: BFS depth=2 | Start: ['identity()', 'Research gate, never entry authority. Positive baseline facts dominate. A newly…', 'opportunity_identity.py', 'AuthorityTests', 'entry_authority.py', 'MemoryRadarTests', 'opportunity_state.py', 'research_extraction.py'] | 867 nodes found
+Graph: graphify-out/graph.json (5904 nodes) | Traversal: BFS depth=2 | Start: ['identity()', 'Research gate, never entry authority. Positive baseline facts dominate. A newly…', 'opportunity_identity.py', 'AuthorityTests', 'entry_authority.py', 'MemoryRadarTests', 'opportunity_state.py', 'research_extraction.py'] | 873 nodes found
 
-[!] TRUNCATED: showing 64 of 867 nodes (~2000-token budget). The answer may be among the 803 cut nodes — raise the token budget (CLI: --budget) or narrow the query (e.g. context_filter=['call'], or get_node for a specific symbol).
+[!] TRUNCATED: showing 62 of 873 nodes (~2000-token budget). The answer may be among the 811 cut nodes — raise the token budget (CLI: --budget) or narrow the query (e.g. context_filter=['call'], or get_node for a specific symbol).
 
 NODE identity() [src=broker_supervisor.py loc=L18 community=Broker Process Supervision]
-NODE Research gate, never entry authority. Positive baseline facts dominate. A newly… [src=opportunity_state.py loc=L1041 community=Radar Candidate Policy]
-NODE opportunity_identity.py [src=opportunity_identity.py loc=L1 community=Opportunity Identity Binding]
+NODE Research gate, never entry authority. Positive baseline facts dominate. A newly… [src=opportunity_state.py loc=L1041 community=Dossier Policy Retry Binding]
+NODE opportunity_identity.py [src=opportunity_identity.py loc=L1 community=Opportunity Identity Binding Evidence]
 NODE AuthorityTests [src=tests/test_entry_authority.py loc=L17 community=Entry Authority Execution Tests]
-NODE entry_authority.py [src=entry_authority.py loc=L1 community=Entry Authority Validation]
+NODE entry_authority.py [src=entry_authority.py loc=L1 community=Entry Authority Memory Transition]
 NODE MemoryRadarTests [src=tests/test_research_memory_radar.py loc=L18 community=Memory Radar Tests]
-NODE opportunity_state.py [src=opportunity_state.py loc=L1 community=Opportunity Index State]
+NODE opportunity_state.py [src=opportunity_state.py loc=L1 community=Opportunity Index Core]
 NODE research_extraction.py [src=research_extraction.py loc=L1 community=Research Extraction Dispatch]
-NODE json [src= loc= community=Shared Test Imports]
-NODE pathlib [src= loc= community=Shared Test Imports]
-NODE opportunity_admin.py [src=opportunity_admin.py loc=L1 community=Opportunity Admin Claims]
+NODE json [src= loc= community=Workflow Test Imports]
+NODE pathlib [src= loc= community=Offline Test Guard Imports]
+NODE datetime [src= loc= community=Workflow Test Imports]
 NODE sqlite_ledger.py [src=sqlite_ledger.py loc=L1 community=SQLite Durable Journals]
-NODE datetime [src= loc= community=Shared Test Imports]
+NODE opportunity_admin.py [src=opportunity_admin.py loc=L1 community=Opportunity Admin Claims]
 NODE retain_article() [src=retained_article.py loc=L22 community=Retained Recovery Tests]
-NODE os [src= loc= community=Cycle Dashboard Orchestration]
-NODE time [src= loc= community=Extraction Parsing Utilities]
-NODE hashlib [src= loc= community=Shared Test Imports]
-NODE original_text() [src=retained_article.py loc=L48 community=Retained Recovery Tests]
+NODE os [src= loc= community=Offline Test Guard Imports]
+NODE time [src= loc= community=Offline Test Guard Imports]
+NODE hashlib [src= loc= community=Workflow Test Imports]
+NODE original_text() [src=retained_article.py loc=L48 community=Opportunity Workflow Scenarios]
 NODE OpportunityAdminError [src=opportunity_admin.py loc=L72 community=Opportunity Admin Claims]
 NODE resolve_event() [src=opportunity_identity.py loc=L309 community=Opportunity Identity Tests]
-NODE OpportunityStateError [src=opportunity_state.py loc=L59 community=Opportunity State Validation]
-NODE validate_observation() [src=publication_observation.py loc=L579 community=Publication Observation Validation]
-NODE types.py [src=watchdog/types.py loc=L1 community=Watchdog Broker Types]
-NODE re [src= loc= community=Extraction Parsing Utilities]
-NODE canonical_bytes() [src=json_parsing.py loc=L5 community=Entry Authority Validation]
+NODE OpportunityStateError [src=opportunity_state.py loc=L59 community=Opportunity Index Core]
+NODE validate_observation() [src=publication_observation.py loc=L579 community=Publication Observation Tests]
+NODE re [src= loc= community=Research Deadline Enrichment]
+NODE types.py [src=watchdog/types.py loc=L1 community=Watchdog Operational Snapshot Types]
+NODE canonical_bytes() [src=json_parsing.py loc=L5 community=Opportunity Identity Binding Evidence]
 NODE extraction_compat.py [src=extraction_compat.py loc=L1 community=Extraction Provider Compatibility]
-NODE acquisition_research.py [src=acquisition_research.py loc=L1 community=Identity Evidence Acquisition]
-NODE retained_article.py [src=retained_article.py loc=L1 community=Shared Test Imports]
-NODE publisher_domain() [src=alpha_radar.py loc=L123 community=Publisher URL Rescue]
-NODE OpportunityIndex [src=opportunity_state.py loc=L266 community=Opportunity Index State]
-NODE test_opportunity_execution.py [src=tests/test_opportunity_execution.py loc=L1 community=Shared Test Imports]
-NODE earnings_identity_acquisition.py [src=earnings_identity_acquisition.py loc=L1 community=Earnings Identity Resolution]
-NODE earnings_identity_resolution.py [src=earnings_identity_resolution.py loc=L1 community=Earnings Identity Resolution]
-NODE _state_parts() [src=opportunity_state.py loc=L535 community=Opportunity State Validation]
-NODE test_opportunity_workflow.py [src=tests/test_opportunity_workflow.py loc=L1 community=Shared Test Imports]
-NODE _load_binding() [src=opportunity_identity.py loc=L217 community=Opportunity Identity Binding]
-NODE evidence_capture_store.py [src=evidence_capture_store.py loc=L1 community=Evidence Capture Store]
-NODE test_opportunity_radar.py [src=tests/test_opportunity_radar.py loc=L1 community=Shared Test Imports]
-NODE urllib_parse [src= loc= community=Extraction Parsing Utilities]
-NODE Decimal [src= loc= community=Watchdog Broker Types]
-NODE EventResolution [src=opportunity_identity.py loc=L44 community=Opportunity Index State]
-NODE candidate_policy() [src=opportunity_state.py loc=L1038 community=Radar Candidate Policy]
-NODE test_opportunity_identity.py [src=tests/test_opportunity_identity.py loc=L1 community=Shared Test Imports]
-NODE dataclasses [src= loc= community=Earnings Identity Resolution]
-NODE extraction_contract.py [src=extraction_contract.py loc=L1 community=Extraction Parsing Utilities]
-NODE _locator() [src=opportunity_identity.py loc=L83 community=Earnings Identity Resolution]
-NODE test_earnings_identity_evidence.py [src=tests/test_earnings_identity_evidence.py loc=L1 community=Shared Test Imports]
+NODE acquisition_research.py [src=acquisition_research.py loc=L1 community=Opportunity Identity Binding Evidence]
+NODE retained_article.py [src=retained_article.py loc=L1 community=Opportunity Test Fixtures]
+NODE publisher_domain() [src=alpha_radar.py loc=L122 community=Thin Candidate URL Rescue]
+NODE OpportunityIndex [src=opportunity_state.py loc=L266 community=Opportunity Index Core]
+NODE test_opportunity_execution.py [src=tests/test_opportunity_execution.py loc=L1 community=Workflow Test Imports]
+NODE earnings_identity_acquisition.py [src=earnings_identity_acquisition.py loc=L1 community=Research Deadline Enrichment]
+NODE earnings_identity_resolution.py [src=earnings_identity_resolution.py loc=L1 community=Opportunity Identity Binding Evidence]
+NODE _state_parts() [src=opportunity_state.py loc=L535 community=Opportunity Cutover Activation]
+NODE test_opportunity_workflow.py [src=tests/test_opportunity_workflow.py loc=L1 community=Workflow Test Imports]
+NODE _load_binding() [src=opportunity_identity.py loc=L217 community=Opportunity Identity Binding Evidence]
+NODE decimal [src= loc= community=Watchdog Operational Snapshot Types]
+NODE evidence_capture_store.py [src=evidence_capture_store.py loc=L1 community=Opportunity Identity Binding Evidence]
+NODE test_opportunity_radar.py [src=tests/test_opportunity_radar.py loc=L1 community=Workflow Test Imports]
+NODE urllib_parse [src= loc= community=Provider Gateway Classification]
+NODE dataclasses [src= loc= community=Opportunity Test Fixtures]
+NODE EventResolution [src=opportunity_identity.py loc=L44 community=Opportunity Identity Binding Evidence]
+NODE candidate_policy() [src=opportunity_state.py loc=L1038 community=Dossier Policy Retry Binding]
+NODE test_opportunity_identity.py [src=tests/test_opportunity_identity.py loc=L1 community=Opportunity Test Fixtures]
+NODE extraction_contract.py [src=extraction_contract.py loc=L1 community=Discovery Pipeline Modules]
+NODE _locator() [src=opportunity_identity.py loc=L83 community=Opportunity Identity Binding Evidence]
+NODE test_earnings_identity_evidence.py [src=tests/test_earnings_identity_evidence.py loc=L1 community=Opportunity Test Fixtures]
 NODE ExecutionCase [src=tests/test_opportunity_execution.py loc=L39 community=Entry Authority Execution Tests]
-NODE test_research_memory_radar.py [src=tests/test_research_memory_radar.py loc=L1 community=Shared Test Imports]
-NODE json_parsing.py [src=json_parsing.py loc=L1 community=Entry Authority Validation]
-NODE restore_reopening_claim() [src=opportunity_admin.py loc=L788 community=Opportunity Index State]
-NODE _Cover [src=opportunity_identity.py loc=L96 community=Identity Cover Parsing]
+NODE test_research_memory_radar.py [src=tests/test_research_memory_radar.py loc=L1 community=Workflow Test Imports]
+NODE json_parsing.py [src=json_parsing.py loc=L1 community=Opportunity Identity Binding Evidence]
+NODE restore_reopening_claim() [src=opportunity_admin.py loc=L788 community=Reopening Claim Administration]
+NODE _Cover [src=opportunity_identity.py loc=L96 community=Radar Research Memory]
 NODE _extract_tool() [src=research_extraction.py loc=L228 community=Research Extraction Dispatch]
 NODE read_stream_snapshot_readonly() [src=sqlite_ledger.py loc=L484 community=SQLite Durable Journals]
+NODE asyncio [src= loc= community=Offline Test Guard Imports]
 NODE broker_supervisor.py [src=broker_supervisor.py loc=L1 community=Broker Process Supervision]
 NODE _project() [src=research_extraction.py loc=L168 community=Retained Recovery Tests]
-NODE LedgerSnapshot [src=sqlite_ledger.py loc=L395 community=Ledger Policy Index]
-NODE test_opportunity_cutover.py [src=tests/test_opportunity_cutover.py loc=L1 community=Shared Test Imports]
-NODE asyncio [src= loc= community=Extraction Parsing Utilities]
-NODE activation_version() [src=opportunity_activation.py loc=L22 community=Activation Dossier Versions]
-NODE test_entry_authority.py [src=tests/test_entry_authority.py loc=L1 community=Shared Test Imports]
-NODE entry_state.py [src=entry_state.py loc=L1 community=Operational Entry State]
-NODE _verify_claim_against_index() [src=opportunity_admin.py loc=L756 community=Opportunity Index State]
-NODE retain_observations() [src=opportunity_identity.py loc=L470 community=Opportunity Identity Binding]
-... (truncated — 803 more nodes cut by ~2000-token budget. Narrow with context_filter=['call'] or use get_node for a specific symbol)
+NODE LedgerSnapshot [src=sqlite_ledger.py loc=L395 community=Opportunity Cutover Activation]
+NODE test_opportunity_cutover.py [src=tests/test_opportunity_cutover.py loc=L1 community=Workflow Test Imports]
+NODE activation_version() [src=opportunity_activation.py loc=L22 community=Activation Version Support]
+NODE test_entry_authority.py [src=tests/test_entry_authority.py loc=L1 community=Workflow Test Imports]
+NODE entry_state.py [src=entry_state.py loc=L1 community=Watchdog Operational Snapshot Types]
+... (truncated — 811 more nodes cut by ~2000-token budget. Narrow with context_filter=['call'] or use get_node for a specific symbol)
 
+$ graphify query exit_engine exit_policy exit_earnings exit_ledger reprice_exit replace_order_by_id resolve_pending
+Graph: graphify-out/graph.json (5904 nodes) | Traversal: BFS depth=2 | Start: ['Ledgered mechanical-exit replacements for active parents, keyed by new client…', 'resolve_candidate_earnings()', 'earnings()', '.bytes()', 'exit_engine.py', '__exit__()', 'IdentityTests', 'LedgerSnapshot', 'order()', 'pending()', '_policy()', 'replacement_chain()', 'RepriceExitTests', 'resolve()'] | 536 nodes found
 
-Raw outgoing calls for alpha_radar_live_research alpha_radar.py:L2173 (48 edges)
+[!] TRUNCATED: showing 64 of 536 nodes (~2000-token budget). The answer may be among the 472 cut nodes — raise the token budget (CLI: --budget) or narrow the query (e.g. context_filter=['call'], or get_node for a specific symbol).
+
+NODE Ledgered mechanical-exit replacements for active parents, keyed by new client… [src=managed_reconciliation.py loc=L102 community=Managed Exit Reconciliation]
+NODE resolve_candidate_earnings() [src=earnings_calendar.py loc=L329 community=Research Deadline Enrichment]
+NODE earnings() [src=tests/test_exit_engine.py loc=L249 community=Exit Engine Stage Tests]
+NODE .bytes() [src=tests/test_release_blockers.py loc=L32 community=Readonly Qualification Tests]
+NODE exit_engine.py [src=exit_engine.py loc=L1 community=Exit Engine Ledger Stage]
+NODE __exit__() [src=tests/test_alpha_radar.py loc=L578 community=Article Extraction Tests]
+NODE IdentityTests [src=tests/test_opportunity_identity.py loc=L23 community=Opportunity Identity Tests]
+NODE LedgerSnapshot [src=sqlite_ledger.py loc=L395 community=Opportunity Cutover Activation]
+NODE order() [src=tests/test_watchdog_broker.py loc=L22 community=Read-Only Broker Snapshots]
+NODE pending() [src=tests/test_pending_capacity.py loc=L12 community=Pending Runtime Tests]
+NODE _policy() [src=extraction_compat.py loc=L157 community=Extraction Provider Compatibility]
+NODE replacement_chain() [src=exit_ledger.py loc=L63 community=Exit Engine Ledger Stage]
+NODE RepriceExitTests [src=tests/test_exit_bridge.py loc=L40 community=Exit Bridge Reprice Tests]
+NODE resolve() [src=extraction_compat.py loc=L129 community=Extraction Provider Compatibility]
+NODE alpha_radar.py [src=alpha_radar.py loc=L1 community=Live Radar Research Core]
+NODE autotrader.py [src=autotrader.py loc=L1 community=Autotrader Broker Validation]
+NODE pathlib [src= loc= community=Offline Test Guard Imports]
+NODE opportunity_state.py [src=opportunity_state.py loc=L1 community=Opportunity Index Core]
+NODE sqlite_ledger.py [src=sqlite_ledger.py loc=L1 community=SQLite Durable Journals]
+NODE time [src= loc= community=Offline Test Guard Imports]
+NODE earnings_calendar.py [src=earnings_calendar.py loc=L1 community=Research Deadline Enrichment]
+NODE extraction_compat.py [src=extraction_compat.py loc=L1 community=Extraction Provider Compatibility]
+NODE read_jsonl() [src=sqlite_ledger.py loc=L570 community=SQLite Durable Journals]
+NODE OpportunityIndex [src=opportunity_state.py loc=L266 community=Opportunity Index Core]
+NODE typing [src= loc= community=Keenable Extraction Worker]
+NODE _state_parts() [src=opportunity_state.py loc=L535 community=Opportunity Cutover Activation]
+NODE test_watchdog_broker.py [src=tests/test_watchdog_broker.py loc=L1 community=Workflow Test Imports]
+NODE responses() [src=tests/test_watchdog_broker.py loc=L31 community=Read-Only Broker Snapshots]
+NODE _run() [src=exit_engine.py loc=L213 community=Exit Engine Ledger Stage]
+NODE test_opportunity_identity.py [src=tests/test_opportunity_identity.py loc=L1 community=Opportunity Test Fixtures]
+NODE test_three_runtime.py [src=tests/test_three_runtime.py loc=L1 community=Workflow Test Imports]
+NODE synthesize_candidate() [src=alpha_radar.py loc=L2596 community=Live Radar Research Core]
+NODE exit_ledger.py [src=exit_ledger.py loc=L1 community=Exit Engine Ledger Stage]
+NODE exit_policy.py [src=exit_policy.py loc=L1 community=Exit Engine Ledger Stage]
+NODE zoneinfo [src= loc= community=Earnings Facts Fixtures]
+NODE CompatibilityError [src=extraction_compat.py loc=L66 community=Extraction Provider Compatibility]
+NODE test_exit_engine.py [src=tests/test_exit_engine.py loc=L1 community=Earnings Facts Fixtures]
+NODE _extract_tool() [src=research_extraction.py loc=L228 community=Research Extraction Dispatch]
+NODE read_stream_snapshot_readonly() [src=sqlite_ledger.py loc=L484 community=SQLite Durable Journals]
+NODE span() [src=enrichment_diagnostics.py loc=L112 community=Research Deadline Enrichment]
+NODE test_pending_capacity.py [src=tests/test_pending_capacity.py loc=L1 community=Workflow Test Imports]
+NODE _snapshot_readonly_locked() [src=sqlite_ledger.py loc=L441 community=SQLite Durable Journals]
+NODE _active() [src=research_memory_transition.py loc=L85 community=Entry Authority Memory Transition]
+NODE entry_expiry.py [src=entry_expiry.py loc=L1 community=Managed Exit Reconciliation]
+NODE resolve_pending() [src=exit_engine.py loc=L108 community=Exit Engine Ledger Stage]
+NODE test_exit_bridge.py [src=tests/test_exit_bridge.py loc=L1 community=Exit Bridge Reprice Tests]
+NODE ReadonlyQualificationTests [src=tests/test_release_blockers.py loc=L20 community=Readonly Qualification Tests]
+NODE run_exit_stage() [src=exit_engine.py loc=L185 community=Exit Engine Ledger Stage]
+NODE Any [src= loc= community=Exit Engine Ledger Stage]
+NODE _call() [src=extraction_compat.py loc=L88 community=Extraction Provider Compatibility]
+NODE check_url() [src=extraction_compat.py loc=L204 community=Extraction Provider Compatibility]
+NODE extract() [src=extraction_worker.py loc=L100 community=Research Extraction Dispatch]
+NODE active_baseline() [src=opportunity_cutover.py loc=L76 community=Opportunity Cutover Activation]
+NODE HistoricalDossierHashMissing [src=opportunity_state.py loc=L63 community=Opportunity Cutover Activation]
+NODE _index_from_parts() [src=opportunity_state.py loc=L712 community=Opportunity Index Core]
+NODE resolve_earnings_capture() [src=earnings_identity_evidence.py loc=L138 community=Opportunity Identity Binding Evidence]
+NODE _append() [src=exit_engine.py loc=L87 community=Exit Engine Ledger Stage]
+NODE EarningsFacts [src=exit_policy.py loc=L40 community=Earnings Facts Fixtures]
+NODE cached_sec_release_history() [src=earnings_calendar.py loc=L167 community=Research Deadline Enrichment]
+NODE sec_release_history() [src=earnings_calendar.py loc=L85 community=Research Deadline Enrichment]
+NODE _snapshot() [src=opportunity_cutover.py loc=L102 community=Opportunity Cutover Activation]
+NODE _build() [src=opportunity_state.py loc=L740 community=Opportunity Index Core]
+NODE _active_intents() [src=exit_engine.py loc=L159 community=Exit Engine Ledger Stage]
+NODE ExitStageFailure [src=exit_engine.py loc=L29 community=Exit Engine Ledger Stage]
+... (truncated — 472 more nodes cut by ~2000-token budget. Narrow with context_filter=['call'] or use get_node for a specific symbol)
+
+Raw outgoing calls for alpha_radar_live_research alpha_radar.py:L2169 (48 edges)
 [
   {
     "source": "alpha_radar_live_research",
@@ -215,7 +285,7 @@ Raw outgoing calls for alpha_radar_live_research alpha_radar.py:L2173 (48 edges)
     "context": "call",
     "confidence": "EXTRACTED",
     "source_file": "alpha_radar.py",
-    "source_location": "L2179",
+    "source_location": "L2175",
     "weight": 1.0,
     "_origin": "ast"
   },
@@ -226,7 +296,425 @@ Raw outgoing calls for alpha_radar_live_research alpha_radar.py:L2173 (48 edges)
     "context": "call",
     "confidence": "EXTRACTED",
     "source_file": "alpha_radar.py",
-    "source_location": "L2182",
+    "source_location": "L2178",
+    "weight": 1.0,
+    "_origin": "ast"
+  },
+  {
+    "source": "alpha_radar_live_research",
+    "target": "alpha_radar_memory_note",
+    "relation": "calls",
+    "context": "call",
+    "confidence": "EXTRACTED",
+    "source_file": "alpha_radar.py",
+    "source_location": "L2185",
+    "weight": 1.0,
+    "_origin": "ast"
+  },
+  {
+    "source": "alpha_radar_live_research",
+    "target": "alpha_radar_prepare_candidate",
+    "relation": "calls",
+    "context": "call",
+    "confidence": "EXTRACTED",
+    "source_file": "alpha_radar.py",
+    "source_location": "L2186",
+    "weight": 1.0,
+    "_origin": "ast"
+  },
+  {
+    "source": "alpha_radar_live_research",
+    "target": "alpha_radar_timed_research_stage",
+    "relation": "calls",
+    "context": "call",
+    "confidence": "EXTRACTED",
+    "source_file": "alpha_radar.py",
+    "source_location": "L2190",
+    "weight": 1.0,
+    "_origin": "ast"
+  },
+  {
+    "source": "alpha_radar_live_research",
+    "target": "alpha_radar_research_subprocess_command",
+    "relation": "calls",
+    "context": "call",
+    "confidence": "EXTRACTED",
+    "source_file": "alpha_radar.py",
+    "source_location": "L2196",
+    "weight": 1.0,
+    "_origin": "ast"
+  },
+  {
+    "source": "alpha_radar_live_research",
+    "target": "alpha_radar_researchfailure",
+    "relation": "calls",
+    "context": "call",
+    "confidence": "EXTRACTED",
+    "source_file": "alpha_radar.py",
+    "source_location": "L2199",
+    "weight": 1.0,
+    "_origin": "ast"
+  },
+  {
+    "source": "alpha_radar_live_research",
+    "target": "alpha_radar_discovery_command",
+    "relation": "calls",
+    "context": "call",
+    "confidence": "EXTRACTED",
+    "source_file": "alpha_radar.py",
+    "source_location": "L2204",
+    "weight": 1.0,
+    "_origin": "ast"
+  },
+  {
+    "source": "alpha_radar_live_research",
+    "target": "alpha_radar_discovery_prompt",
+    "relation": "calls",
+    "context": "call",
+    "confidence": "EXTRACTED",
+    "source_file": "alpha_radar.py",
+    "source_location": "L2204",
+    "weight": 1.0,
+    "_origin": "ast"
+  },
+  {
+    "source": "alpha_radar_live_research",
+    "target": "alpha_radar_scout_parse_result",
+    "relation": "calls",
+    "context": "call",
+    "confidence": "EXTRACTED",
+    "source_file": "alpha_radar.py",
+    "source_location": "L2208",
+    "weight": 1.0,
+    "_origin": "ast"
+  },
+  {
+    "source": "alpha_radar_live_research",
+    "target": "alpha_radar_record_scout_diagnostic",
+    "relation": "calls",
+    "context": "call",
+    "confidence": "EXTRACTED",
+    "source_file": "alpha_radar.py",
+    "source_location": "L2212",
+    "weight": 1.0,
+    "_origin": "ast"
+  },
+  {
+    "source": "alpha_radar_live_research",
+    "target": "alpha_radar_policy_reason",
+    "relation": "calls",
+    "context": "call",
+    "confidence": "EXTRACTED",
+    "source_file": "alpha_radar.py",
+    "source_location": "L2221",
+    "weight": 1.0,
+    "_origin": "ast"
+  },
+  {
+    "source": "alpha_radar_live_research",
+    "target": "alpha_radar_record_policy_skip",
+    "relation": "calls",
+    "context": "call",
+    "confidence": "EXTRACTED",
+    "source_file": "alpha_radar.py",
+    "source_location": "L2224",
+    "weight": 1.0,
+    "_origin": "ast"
+  },
+  {
+    "source": "alpha_radar_live_research",
+    "target": "alpha_radar_focused_retrieval",
+    "relation": "calls",
+    "context": "call",
+    "confidence": "EXTRACTED",
+    "source_file": "alpha_radar.py",
+    "source_location": "L2230",
+    "weight": 1.0,
+    "_origin": "ast"
+  },
+  {
+    "source": "alpha_radar_live_research",
+    "target": "alpha_radar_recently_unreachable_domains",
+    "relation": "calls",
+    "context": "call",
+    "confidence": "EXTRACTED",
+    "source_file": "alpha_radar.py",
+    "source_location": "L2236",
+    "weight": 1.0,
+    "_origin": "ast"
+  },
+  {
+    "source": "alpha_radar_live_research",
+    "target": "alpha_radar_merge_candidate_urls",
+    "relation": "calls",
+    "context": "call",
+    "confidence": "EXTRACTED",
+    "source_file": "alpha_radar.py",
+    "source_location": "L2241",
+    "weight": 1.0,
+    "_origin": "ast"
+  },
+  {
+    "source": "alpha_radar_live_research",
+    "target": "alpha_radar_candidate_alternate_urls",
+    "relation": "calls",
+    "context": "call",
+    "confidence": "EXTRACTED",
+    "source_file": "alpha_radar.py",
+    "source_location": "L2242",
+    "weight": 1.0,
+    "_origin": "ast"
+  },
+  {
+    "source": "alpha_radar_live_research",
+    "target": "alpha_radar_gather_evidence",
+    "relation": "calls",
+    "context": "call",
+    "confidence": "EXTRACTED",
+    "source_file": "alpha_radar.py",
+    "source_location": "L2259",
+    "weight": 1.0,
+    "_origin": "ast"
+  },
+  {
+    "source": "alpha_radar_live_research",
+    "target": "alpha_radar_is_sec_archive_filing_url",
+    "relation": "calls",
+    "context": "call",
+    "confidence": "EXTRACTED",
+    "source_file": "alpha_radar.py",
+    "source_location": "L2270",
+    "weight": 1.0,
+    "_origin": "ast"
+  },
+  {
+    "source": "alpha_radar_live_research",
+    "target": "alpha_radar_valid_publication_timestamp",
+    "relation": "calls",
+    "context": "call",
+    "confidence": "EXTRACTED",
+    "source_file": "alpha_radar.py",
+    "source_location": "L2270",
+    "weight": 1.0,
+    "_origin": "ast"
+  },
+  {
+    "source": "alpha_radar_live_research",
+    "target": "alpha_radar_sec_filing_date_for_url",
+    "relation": "calls",
+    "context": "call",
+    "confidence": "EXTRACTED",
+    "source_file": "alpha_radar.py",
+    "source_location": "L2271",
+    "weight": 1.0,
+    "_origin": "ast"
+  },
+  {
+    "source": "alpha_radar_live_research",
+    "target": "alpha_radar_attach_sec_filing_dates",
+    "relation": "calls",
+    "context": "call",
+    "confidence": "EXTRACTED",
+    "source_file": "alpha_radar.py",
+    "source_location": "L2272",
+    "weight": 1.0,
+    "_origin": "ast"
+  },
+  {
+    "source": "alpha_radar_live_research",
+    "target": "alpha_radar_filter_evidence",
+    "relation": "calls",
+    "context": "call",
+    "confidence": "EXTRACTED",
+    "source_file": "alpha_radar.py",
+    "source_location": "L2273",
+    "weight": 1.0,
+    "_origin": "ast"
+  },
+  {
+    "source": "alpha_radar_live_research",
+    "target": "alpha_radar_live_research_route_acquisition",
+    "relation": "calls",
+    "context": "call",
+    "confidence": "EXTRACTED",
+    "source_file": "alpha_radar.py",
+    "source_location": "L2293",
+    "weight": 1.0,
+    "_origin": "ast"
+  },
+  {
+    "source": "alpha_radar_live_research",
+    "target": "alpha_radar_live_research_recover_stage",
+    "relation": "calls",
+    "context": "call",
+    "confidence": "EXTRACTED",
+    "source_file": "alpha_radar.py",
+    "source_location": "L2320",
+    "weight": 1.0,
+    "_origin": "ast"
+  },
+  {
+    "source": "alpha_radar_live_research",
+    "target": "alpha_radar_record_focused_allocation",
+    "relation": "calls",
+    "context": "call",
+    "confidence": "EXTRACTED",
+    "source_file": "alpha_radar.py",
+    "source_location": "L2326",
+    "weight": 1.0,
+    "_origin": "ast"
+  },
+  {
+    "source": "alpha_radar_live_research",
+    "target": "alpha_radar_ranked_candidate_evidence",
+    "relation": "calls",
+    "context": "call",
+    "confidence": "EXTRACTED",
+    "source_file": "alpha_radar.py",
+    "source_location": "L2333",
+    "weight": 1.0,
+    "_origin": "ast"
+  },
+  {
+    "source": "alpha_radar_live_research",
+    "target": "alpha_radar_live_research_rescue_thin_candidates",
+    "relation": "calls",
+    "context": "call",
+    "confidence": "EXTRACTED",
+    "source_file": "alpha_radar.py",
+    "source_location": "L2412",
+    "weight": 1.0,
+    "_origin": "ast"
+  },
+  {
+    "source": "alpha_radar_live_research",
+    "target": "alpha_radar_record_research_diagnostics",
+    "relation": "calls",
+    "context": "call",
+    "confidence": "EXTRACTED",
+    "source_file": "alpha_radar.py",
+    "source_location": "L2424",
+    "weight": 1.0,
+    "_origin": "ast"
+  },
+  {
+    "source": "alpha_radar_live_research",
+    "target": "alpha_radar_evidence_failure_code",
+    "relation": "calls",
+    "context": "call",
+    "confidence": "EXTRACTED",
+    "source_file": "alpha_radar.py",
+    "source_location": "L2439",
+    "weight": 1.0,
+    "_origin": "ast"
+  },
+  {
+    "source": "alpha_radar_live_research",
+    "target": "alpha_radar_candidaterejection",
+    "relation": "calls",
+    "context": "call",
+    "confidence": "EXTRACTED",
+    "source_file": "alpha_radar.py",
+    "source_location": "L2464",
+    "weight": 1.0,
+    "_origin": "ast"
+  },
+  {
+    "source": "alpha_radar_live_research",
+    "target": "alpha_radar_memoryreusedcandidate",
+    "relation": "calls",
+    "context": "call",
+    "confidence": "EXTRACTED",
+    "source_file": "alpha_radar.py",
+    "source_location": "L2480",
+    "weight": 1.0,
+    "_origin": "ast"
+  },
+  {
+    "source": "alpha_radar_live_research",
+    "target": "alpha_radar_live_research_policy_bundle",
+    "relation": "calls",
+    "context": "call",
+    "confidence": "EXTRACTED",
+    "source_file": "alpha_radar.py",
+    "source_location": "L2487",
+    "weight": 1.0,
+    "_origin": "ast"
+  },
+  {
+    "source": "alpha_radar_live_research",
+    "target": "alpha_radar_resolve_policy",
+    "relation": "calls",
+    "context": "call",
+    "confidence": "EXTRACTED",
+    "source_file": "alpha_radar.py",
+    "source_location": "L2491",
+    "weight": 1.0,
+    "_origin": "ast"
+  },
+  {
+    "source": "alpha_radar_live_research",
+    "target": "alpha_radar_condition_enrichment",
+    "relation": "calls",
+    "context": "call",
+    "confidence": "EXTRACTED",
+    "source_file": "alpha_radar.py",
+    "source_location": "L2528",
+    "weight": 1.0,
+    "_origin": "ast"
+  },
+  {
+    "source": "alpha_radar_live_research",
+    "target": "alpha_radar_synthesize_candidate",
+    "relation": "calls",
+    "context": "call",
+    "confidence": "EXTRACTED",
+    "source_file": "alpha_radar.py",
+    "source_location": "L2539",
+    "weight": 1.0,
+    "_origin": "ast"
+  },
+  {
+    "source": "alpha_radar_live_research",
+    "target": "alpha_radar_complete_memory",
+    "relation": "calls",
+    "context": "call",
+    "confidence": "EXTRACTED",
+    "source_file": "alpha_radar.py",
+    "source_location": "L2547",
+    "weight": 1.0,
+    "_origin": "ast"
+  },
+  {
+    "source": "alpha_radar_live_research",
+    "target": "alpha_radar_main_with_args_intake",
+    "relation": "calls",
+    "context": "call",
+    "confidence": "EXTRACTED",
+    "source_file": "alpha_radar.py",
+    "source_location": "L2552",
+    "weight": 1.0,
+    "_origin": "ast"
+  },
+  {
+    "source": "alpha_radar_live_research",
+    "target": "alpha_radar_strip_policy_metadata",
+    "relation": "calls",
+    "context": "call",
+    "confidence": "EXTRACTED",
+    "source_file": "alpha_radar.py",
+    "source_location": "L2552",
+    "weight": 1.0,
+    "_origin": "ast"
+  },
+  {
+    "source": "alpha_radar_live_research",
+    "target": "alpha_radar_bind_policy_candidate",
+    "relation": "calls",
+    "context": "call",
+    "confidence": "EXTRACTED",
+    "source_file": "alpha_radar.py",
+    "source_location": "L2559",
     "weight": 1.0,
     "_origin": "ast"
   },
@@ -238,40 +726,7 @@ Raw outgoing calls for alpha_radar_live_research alpha_radar.py:L2173 (48 edges)
     "confidence": "EXTRACTED",
     "confidence_score": 1.0,
     "source_file": "alpha_radar.py",
-    "source_location": "L2188",
-    "weight": 1.0,
-    "_origin": "ast"
-  },
-  {
-    "source": "alpha_radar_live_research",
-    "target": "alpha_radar_memory_note",
-    "relation": "calls",
-    "context": "call",
-    "confidence": "EXTRACTED",
-    "source_file": "alpha_radar.py",
-    "source_location": "L2189",
-    "weight": 1.0,
-    "_origin": "ast"
-  },
-  {
-    "source": "alpha_radar_live_research",
-    "target": "alpha_radar_prepare_candidate",
-    "relation": "calls",
-    "context": "call",
-    "confidence": "EXTRACTED",
-    "source_file": "alpha_radar.py",
-    "source_location": "L2190",
-    "weight": 1.0,
-    "_origin": "ast"
-  },
-  {
-    "source": "alpha_radar_live_research",
-    "target": "alpha_radar_timed_research_stage",
-    "relation": "calls",
-    "context": "call",
-    "confidence": "EXTRACTED",
-    "source_file": "alpha_radar.py",
-    "source_location": "L2194",
+    "source_location": "L2184",
     "weight": 1.0,
     "_origin": "ast"
   },
@@ -283,106 +738,7 @@ Raw outgoing calls for alpha_radar_live_research alpha_radar.py:L2173 (48 edges)
     "confidence": "EXTRACTED",
     "confidence_score": 1.0,
     "source_file": "alpha_radar.py",
-    "source_location": "L2195",
-    "weight": 1.0,
-    "_origin": "ast"
-  },
-  {
-    "source": "alpha_radar_live_research",
-    "target": "alpha_radar_research_subprocess_command",
-    "relation": "calls",
-    "context": "call",
-    "confidence": "EXTRACTED",
-    "source_file": "alpha_radar.py",
-    "source_location": "L2200",
-    "weight": 1.0,
-    "_origin": "ast"
-  },
-  {
-    "source": "alpha_radar_live_research",
-    "target": "alpha_radar_researchfailure",
-    "relation": "calls",
-    "context": "call",
-    "confidence": "EXTRACTED",
-    "source_file": "alpha_radar.py",
-    "source_location": "L2203",
-    "weight": 1.0,
-    "_origin": "ast"
-  },
-  {
-    "source": "alpha_radar_live_research",
-    "target": "alpha_radar_discovery_command",
-    "relation": "calls",
-    "context": "call",
-    "confidence": "EXTRACTED",
-    "source_file": "alpha_radar.py",
-    "source_location": "L2208",
-    "weight": 1.0,
-    "_origin": "ast"
-  },
-  {
-    "source": "alpha_radar_live_research",
-    "target": "alpha_radar_discovery_prompt",
-    "relation": "calls",
-    "context": "call",
-    "confidence": "EXTRACTED",
-    "source_file": "alpha_radar.py",
-    "source_location": "L2208",
-    "weight": 1.0,
-    "_origin": "ast"
-  },
-  {
-    "source": "alpha_radar_live_research",
-    "target": "alpha_radar_scout_parse_result",
-    "relation": "calls",
-    "context": "call",
-    "confidence": "EXTRACTED",
-    "source_file": "alpha_radar.py",
-    "source_location": "L2212",
-    "weight": 1.0,
-    "_origin": "ast"
-  },
-  {
-    "source": "alpha_radar_live_research",
-    "target": "alpha_radar_record_scout_diagnostic",
-    "relation": "calls",
-    "context": "call",
-    "confidence": "EXTRACTED",
-    "source_file": "alpha_radar.py",
-    "source_location": "L2216",
-    "weight": 1.0,
-    "_origin": "ast"
-  },
-  {
-    "source": "alpha_radar_live_research",
-    "target": "alpha_radar_policy_reason",
-    "relation": "calls",
-    "context": "call",
-    "confidence": "EXTRACTED",
-    "source_file": "alpha_radar.py",
-    "source_location": "L2225",
-    "weight": 1.0,
-    "_origin": "ast"
-  },
-  {
-    "source": "alpha_radar_live_research",
-    "target": "alpha_radar_record_policy_skip",
-    "relation": "calls",
-    "context": "call",
-    "confidence": "EXTRACTED",
-    "source_file": "alpha_radar.py",
-    "source_location": "L2228",
-    "weight": 1.0,
-    "_origin": "ast"
-  },
-  {
-    "source": "alpha_radar_live_research",
-    "target": "alpha_radar_focused_retrieval",
-    "relation": "calls",
-    "context": "call",
-    "confidence": "EXTRACTED",
-    "source_file": "alpha_radar.py",
-    "source_location": "L2234",
+    "source_location": "L2191",
     "weight": 1.0,
     "_origin": "ast"
   },
@@ -394,183 +750,7 @@ Raw outgoing calls for alpha_radar_live_research alpha_radar.py:L2173 (48 edges)
     "confidence": "INFERRED",
     "confidence_score": 0.85,
     "source_file": "alpha_radar.py",
-    "source_location": "L2238",
-    "weight": 1.0,
-    "_origin": "ast"
-  },
-  {
-    "source": "alpha_radar_live_research",
-    "target": "alpha_radar_recently_unreachable_domains",
-    "relation": "calls",
-    "context": "call",
-    "confidence": "EXTRACTED",
-    "source_file": "alpha_radar.py",
-    "source_location": "L2240",
-    "weight": 1.0,
-    "_origin": "ast"
-  },
-  {
-    "source": "alpha_radar_live_research",
-    "target": "alpha_radar_merge_candidate_urls",
-    "relation": "calls",
-    "context": "call",
-    "confidence": "EXTRACTED",
-    "source_file": "alpha_radar.py",
-    "source_location": "L2245",
-    "weight": 1.0,
-    "_origin": "ast"
-  },
-  {
-    "source": "alpha_radar_live_research",
-    "target": "alpha_radar_candidate_alternate_urls",
-    "relation": "calls",
-    "context": "call",
-    "confidence": "EXTRACTED",
-    "source_file": "alpha_radar.py",
-    "source_location": "L2246",
-    "weight": 1.0,
-    "_origin": "ast"
-  },
-  {
-    "source": "alpha_radar_live_research",
-    "target": "alpha_radar_gather_evidence",
-    "relation": "calls",
-    "context": "call",
-    "confidence": "EXTRACTED",
-    "source_file": "alpha_radar.py",
-    "source_location": "L2263",
-    "weight": 1.0,
-    "_origin": "ast"
-  },
-  {
-    "source": "alpha_radar_live_research",
-    "target": "alpha_radar_is_sec_archive_filing_url",
-    "relation": "calls",
-    "context": "call",
-    "confidence": "EXTRACTED",
-    "source_file": "alpha_radar.py",
-    "source_location": "L2274",
-    "weight": 1.0,
-    "_origin": "ast"
-  },
-  {
-    "source": "alpha_radar_live_research",
-    "target": "alpha_radar_valid_publication_timestamp",
-    "relation": "calls",
-    "context": "call",
-    "confidence": "EXTRACTED",
-    "source_file": "alpha_radar.py",
-    "source_location": "L2274",
-    "weight": 1.0,
-    "_origin": "ast"
-  },
-  {
-    "source": "alpha_radar_live_research",
-    "target": "alpha_radar_sec_filing_date_for_url",
-    "relation": "calls",
-    "context": "call",
-    "confidence": "EXTRACTED",
-    "source_file": "alpha_radar.py",
-    "source_location": "L2275",
-    "weight": 1.0,
-    "_origin": "ast"
-  },
-  {
-    "source": "alpha_radar_live_research",
-    "target": "alpha_radar_attach_sec_filing_dates",
-    "relation": "calls",
-    "context": "call",
-    "confidence": "EXTRACTED",
-    "source_file": "alpha_radar.py",
-    "source_location": "L2276",
-    "weight": 1.0,
-    "_origin": "ast"
-  },
-  {
-    "source": "alpha_radar_live_research",
-    "target": "alpha_radar_filter_evidence",
-    "relation": "calls",
-    "context": "call",
-    "confidence": "EXTRACTED",
-    "source_file": "alpha_radar.py",
-    "source_location": "L2277",
-    "weight": 1.0,
-    "_origin": "ast"
-  },
-  {
-    "source": "alpha_radar_live_research",
-    "target": "alpha_radar_live_research_route_acquisition",
-    "relation": "calls",
-    "context": "call",
-    "confidence": "EXTRACTED",
-    "source_file": "alpha_radar.py",
-    "source_location": "L2297",
-    "weight": 1.0,
-    "_origin": "ast"
-  },
-  {
-    "source": "alpha_radar_live_research",
-    "target": "alpha_radar_live_research_recover_stage",
-    "relation": "calls",
-    "context": "call",
-    "confidence": "EXTRACTED",
-    "source_file": "alpha_radar.py",
-    "source_location": "L2324",
-    "weight": 1.0,
-    "_origin": "ast"
-  },
-  {
-    "source": "alpha_radar_live_research",
-    "target": "alpha_radar_record_focused_allocation",
-    "relation": "calls",
-    "context": "call",
-    "confidence": "EXTRACTED",
-    "source_file": "alpha_radar.py",
-    "source_location": "L2330",
-    "weight": 1.0,
-    "_origin": "ast"
-  },
-  {
-    "source": "alpha_radar_live_research",
-    "target": "alpha_radar_ranked_candidate_evidence",
-    "relation": "calls",
-    "context": "call",
-    "confidence": "EXTRACTED",
-    "source_file": "alpha_radar.py",
-    "source_location": "L2337",
-    "weight": 1.0,
-    "_origin": "ast"
-  },
-  {
-    "source": "alpha_radar_live_research",
-    "target": "alpha_radar_live_research_rescue_thin_candidates",
-    "relation": "calls",
-    "context": "call",
-    "confidence": "EXTRACTED",
-    "source_file": "alpha_radar.py",
-    "source_location": "L2416",
-    "weight": 1.0,
-    "_origin": "ast"
-  },
-  {
-    "source": "alpha_radar_live_research",
-    "target": "alpha_radar_record_research_diagnostics",
-    "relation": "calls",
-    "context": "call",
-    "confidence": "EXTRACTED",
-    "source_file": "alpha_radar.py",
-    "source_location": "L2428",
-    "weight": 1.0,
-    "_origin": "ast"
-  },
-  {
-    "source": "alpha_radar_live_research",
-    "target": "alpha_radar_evidence_failure_code",
-    "relation": "calls",
-    "context": "call",
-    "confidence": "EXTRACTED",
-    "source_file": "alpha_radar.py",
-    "source_location": "L2443",
+    "source_location": "L2234",
     "weight": 1.0,
     "_origin": "ast"
   },
@@ -582,18 +762,7 @@ Raw outgoing calls for alpha_radar_live_research alpha_radar.py:L2173 (48 edges)
     "confidence": "EXTRACTED",
     "confidence_score": 1.0,
     "source_file": "alpha_radar.py",
-    "source_location": "L2467",
-    "weight": 1.0,
-    "_origin": "ast"
-  },
-  {
-    "source": "alpha_radar_live_research",
-    "target": "alpha_radar_candidaterejection",
-    "relation": "calls",
-    "context": "call",
-    "confidence": "EXTRACTED",
-    "source_file": "alpha_radar.py",
-    "source_location": "L2468",
+    "source_location": "L2463",
     "weight": 1.0,
     "_origin": "ast"
   },
@@ -605,40 +774,7 @@ Raw outgoing calls for alpha_radar_live_research alpha_radar.py:L2173 (48 edges)
     "confidence": "EXTRACTED",
     "confidence_score": 1.0,
     "source_file": "alpha_radar.py",
-    "source_location": "L2471",
-    "weight": 1.0,
-    "_origin": "ast"
-  },
-  {
-    "source": "alpha_radar_live_research",
-    "target": "alpha_radar_memoryreusedcandidate",
-    "relation": "calls",
-    "context": "call",
-    "confidence": "EXTRACTED",
-    "source_file": "alpha_radar.py",
-    "source_location": "L2484",
-    "weight": 1.0,
-    "_origin": "ast"
-  },
-  {
-    "source": "alpha_radar_live_research",
-    "target": "alpha_radar_live_research_policy_bundle",
-    "relation": "calls",
-    "context": "call",
-    "confidence": "EXTRACTED",
-    "source_file": "alpha_radar.py",
-    "source_location": "L2491",
-    "weight": 1.0,
-    "_origin": "ast"
-  },
-  {
-    "source": "alpha_radar_live_research",
-    "target": "alpha_radar_resolve_policy",
-    "relation": "calls",
-    "context": "call",
-    "confidence": "EXTRACTED",
-    "source_file": "alpha_radar.py",
-    "source_location": "L2495",
+    "source_location": "L2467",
     "weight": 1.0,
     "_origin": "ast"
   },
@@ -650,7 +786,7 @@ Raw outgoing calls for alpha_radar_live_research alpha_radar.py:L2173 (48 edges)
     "confidence": "EXTRACTED",
     "confidence_score": 1.0,
     "source_file": "alpha_radar.py",
-    "source_location": "L2500",
+    "source_location": "L2496",
     "weight": 1.0,
     "_origin": "ast"
   },
@@ -662,18 +798,7 @@ Raw outgoing calls for alpha_radar_live_research alpha_radar.py:L2173 (48 edges)
     "confidence": "EXTRACTED",
     "confidence_score": 1.0,
     "source_file": "alpha_radar.py",
-    "source_location": "L2511",
-    "weight": 1.0,
-    "_origin": "ast"
-  },
-  {
-    "source": "alpha_radar_live_research",
-    "target": "alpha_radar_condition_enrichment",
-    "relation": "calls",
-    "context": "call",
-    "confidence": "EXTRACTED",
-    "source_file": "alpha_radar.py",
-    "source_location": "L2532",
+    "source_location": "L2507",
     "weight": 1.0,
     "_origin": "ast"
   },
@@ -685,68 +810,13 @@ Raw outgoing calls for alpha_radar_live_research alpha_radar.py:L2173 (48 edges)
     "confidence": "EXTRACTED",
     "confidence_score": 1.0,
     "source_file": "alpha_radar.py",
-    "source_location": "L2533",
-    "weight": 1.0,
-    "_origin": "ast"
-  },
-  {
-    "source": "alpha_radar_live_research",
-    "target": "alpha_radar_synthesize_candidate",
-    "relation": "calls",
-    "context": "call",
-    "confidence": "EXTRACTED",
-    "source_file": "alpha_radar.py",
-    "source_location": "L2543",
-    "weight": 1.0,
-    "_origin": "ast"
-  },
-  {
-    "source": "alpha_radar_live_research",
-    "target": "alpha_radar_complete_memory",
-    "relation": "calls",
-    "context": "call",
-    "confidence": "EXTRACTED",
-    "source_file": "alpha_radar.py",
-    "source_location": "L2551",
-    "weight": 1.0,
-    "_origin": "ast"
-  },
-  {
-    "source": "alpha_radar_live_research",
-    "target": "alpha_radar_main_with_args_intake",
-    "relation": "calls",
-    "context": "call",
-    "confidence": "EXTRACTED",
-    "source_file": "alpha_radar.py",
-    "source_location": "L2556",
-    "weight": 1.0,
-    "_origin": "ast"
-  },
-  {
-    "source": "alpha_radar_live_research",
-    "target": "alpha_radar_strip_policy_metadata",
-    "relation": "calls",
-    "context": "call",
-    "confidence": "EXTRACTED",
-    "source_file": "alpha_radar.py",
-    "source_location": "L2556",
-    "weight": 1.0,
-    "_origin": "ast"
-  },
-  {
-    "source": "alpha_radar_live_research",
-    "target": "alpha_radar_bind_policy_candidate",
-    "relation": "calls",
-    "context": "call",
-    "confidence": "EXTRACTED",
-    "source_file": "alpha_radar.py",
-    "source_location": "L2563",
+    "source_location": "L2529",
     "weight": 1.0,
     "_origin": "ast"
   }
 ]
 
-Raw outgoing calls for alpha_radar_synthesize_candidate alpha_radar.py:L2600 (18 edges)
+Raw outgoing calls for alpha_radar_synthesize_candidate alpha_radar.py:L2596 (18 edges)
 [
   {
     "source": "alpha_radar_synthesize_candidate",
@@ -755,7 +825,7 @@ Raw outgoing calls for alpha_radar_synthesize_candidate alpha_radar.py:L2600 (18
     "context": "call",
     "confidence": "EXTRACTED",
     "source_file": "alpha_radar.py",
-    "source_location": "L2601",
+    "source_location": "L2597",
     "weight": 1.0,
     "_origin": "ast"
   },
@@ -766,7 +836,7 @@ Raw outgoing calls for alpha_radar_synthesize_candidate alpha_radar.py:L2600 (18
     "context": "call",
     "confidence": "EXTRACTED",
     "source_file": "alpha_radar.py",
-    "source_location": "L2602",
+    "source_location": "L2598",
     "weight": 1.0,
     "_origin": "ast"
   },
@@ -777,7 +847,7 @@ Raw outgoing calls for alpha_radar_synthesize_candidate alpha_radar.py:L2600 (18
     "context": "call",
     "confidence": "EXTRACTED",
     "source_file": "alpha_radar.py",
-    "source_location": "L2606",
+    "source_location": "L2602",
     "weight": 1.0,
     "_origin": "ast"
   },
@@ -788,7 +858,7 @@ Raw outgoing calls for alpha_radar_synthesize_candidate alpha_radar.py:L2600 (18
     "context": "call",
     "confidence": "EXTRACTED",
     "source_file": "alpha_radar.py",
-    "source_location": "L2608",
+    "source_location": "L2604",
     "weight": 1.0,
     "_origin": "ast"
   },
@@ -799,7 +869,7 @@ Raw outgoing calls for alpha_radar_synthesize_candidate alpha_radar.py:L2600 (18
     "context": "call",
     "confidence": "EXTRACTED",
     "source_file": "alpha_radar.py",
-    "source_location": "L2611",
+    "source_location": "L2607",
     "weight": 1.0,
     "_origin": "ast"
   },
@@ -810,7 +880,7 @@ Raw outgoing calls for alpha_radar_synthesize_candidate alpha_radar.py:L2600 (18
     "context": "call",
     "confidence": "EXTRACTED",
     "source_file": "alpha_radar.py",
-    "source_location": "L2613",
+    "source_location": "L2609",
     "weight": 1.0,
     "_origin": "ast"
   },
@@ -821,7 +891,7 @@ Raw outgoing calls for alpha_radar_synthesize_candidate alpha_radar.py:L2600 (18
     "context": "call",
     "confidence": "EXTRACTED",
     "source_file": "alpha_radar.py",
-    "source_location": "L2613",
+    "source_location": "L2609",
     "weight": 1.0,
     "_origin": "ast"
   },
@@ -832,7 +902,7 @@ Raw outgoing calls for alpha_radar_synthesize_candidate alpha_radar.py:L2600 (18
     "context": "call",
     "confidence": "EXTRACTED",
     "source_file": "alpha_radar.py",
-    "source_location": "L2616",
+    "source_location": "L2612",
     "weight": 1.0,
     "_origin": "ast"
   },
@@ -843,7 +913,7 @@ Raw outgoing calls for alpha_radar_synthesize_candidate alpha_radar.py:L2600 (18
     "context": "call",
     "confidence": "EXTRACTED",
     "source_file": "alpha_radar.py",
-    "source_location": "L2617",
+    "source_location": "L2613",
     "weight": 1.0,
     "_origin": "ast"
   },
@@ -854,7 +924,7 @@ Raw outgoing calls for alpha_radar_synthesize_candidate alpha_radar.py:L2600 (18
     "context": "call",
     "confidence": "EXTRACTED",
     "source_file": "alpha_radar.py",
-    "source_location": "L2625",
+    "source_location": "L2621",
     "weight": 1.0,
     "_origin": "ast"
   },
@@ -865,7 +935,7 @@ Raw outgoing calls for alpha_radar_synthesize_candidate alpha_radar.py:L2600 (18
     "context": "call",
     "confidence": "EXTRACTED",
     "source_file": "alpha_radar.py",
-    "source_location": "L2626",
+    "source_location": "L2622",
     "weight": 1.0,
     "_origin": "ast"
   },
@@ -876,7 +946,7 @@ Raw outgoing calls for alpha_radar_synthesize_candidate alpha_radar.py:L2600 (18
     "context": "call",
     "confidence": "EXTRACTED",
     "source_file": "alpha_radar.py",
-    "source_location": "L2655",
+    "source_location": "L2651",
     "weight": 1.0,
     "_origin": "ast"
   },
@@ -887,7 +957,7 @@ Raw outgoing calls for alpha_radar_synthesize_candidate alpha_radar.py:L2600 (18
     "context": "call",
     "confidence": "EXTRACTED",
     "source_file": "alpha_radar.py",
-    "source_location": "L2655",
+    "source_location": "L2651",
     "weight": 1.0,
     "_origin": "ast"
   },
@@ -898,7 +968,7 @@ Raw outgoing calls for alpha_radar_synthesize_candidate alpha_radar.py:L2600 (18
     "context": "call",
     "confidence": "EXTRACTED",
     "source_file": "alpha_radar.py",
-    "source_location": "L2656",
+    "source_location": "L2652",
     "weight": 1.0,
     "_origin": "ast"
   },
@@ -909,7 +979,7 @@ Raw outgoing calls for alpha_radar_synthesize_candidate alpha_radar.py:L2600 (18
     "context": "call",
     "confidence": "EXTRACTED",
     "source_file": "alpha_radar.py",
-    "source_location": "L2657",
+    "source_location": "L2653",
     "weight": 1.0,
     "_origin": "ast"
   },
@@ -920,7 +990,7 @@ Raw outgoing calls for alpha_radar_synthesize_candidate alpha_radar.py:L2600 (18
     "context": "call",
     "confidence": "EXTRACTED",
     "source_file": "alpha_radar.py",
-    "source_location": "L2659",
+    "source_location": "L2655",
     "weight": 1.0,
     "_origin": "ast"
   },
@@ -931,7 +1001,7 @@ Raw outgoing calls for alpha_radar_synthesize_candidate alpha_radar.py:L2600 (18
     "context": "call",
     "confidence": "EXTRACTED",
     "source_file": "alpha_radar.py",
-    "source_location": "L2665",
+    "source_location": "L2661",
     "weight": 1.0,
     "_origin": "ast"
   },
@@ -942,16 +1012,16 @@ Raw outgoing calls for alpha_radar_synthesize_candidate alpha_radar.py:L2600 (18
     "context": "call",
     "confidence": "EXTRACTED",
     "source_file": "alpha_radar.py",
-    "source_location": "L2668",
+    "source_location": "L2664",
     "weight": 1.0,
     "_origin": "ast"
   }
 ]
 
-Raw outgoing calls for run_cycle_scheduled_slot run_cycle.py:L261 (0 edges)
+Raw outgoing calls for run_cycle_scheduled_slot run_cycle.py:L307 (0 edges)
 []
 
-Raw outgoing calls for run_cycle_main run_cycle.py:L271 (6 edges)
+Raw outgoing calls for run_cycle_main run_cycle.py:L317 (6 edges)
 [
   {
     "source": "run_cycle_main",
@@ -960,7 +1030,7 @@ Raw outgoing calls for run_cycle_main run_cycle.py:L271 (6 edges)
     "context": "call",
     "confidence": "EXTRACTED",
     "source_file": "run_cycle.py",
-    "source_location": "L273",
+    "source_location": "L319",
     "weight": 1.0,
     "_origin": "ast"
   },
@@ -971,7 +1041,7 @@ Raw outgoing calls for run_cycle_main run_cycle.py:L271 (6 edges)
     "context": "call",
     "confidence": "EXTRACTED",
     "source_file": "run_cycle.py",
-    "source_location": "L275",
+    "source_location": "L321",
     "weight": 1.0,
     "_origin": "ast"
   },
@@ -982,7 +1052,7 @@ Raw outgoing calls for run_cycle_main run_cycle.py:L271 (6 edges)
     "context": "call",
     "confidence": "EXTRACTED",
     "source_file": "run_cycle.py",
-    "source_location": "L275",
+    "source_location": "L321",
     "weight": 1.0,
     "_origin": "ast"
   },
@@ -993,7 +1063,7 @@ Raw outgoing calls for run_cycle_main run_cycle.py:L271 (6 edges)
     "context": "call",
     "confidence": "EXTRACTED",
     "source_file": "run_cycle.py",
-    "source_location": "L277",
+    "source_location": "L323",
     "weight": 1.0,
     "_origin": "ast"
   },
@@ -1004,7 +1074,7 @@ Raw outgoing calls for run_cycle_main run_cycle.py:L271 (6 edges)
     "context": "call",
     "confidence": "EXTRACTED",
     "source_file": "run_cycle.py",
-    "source_location": "L278",
+    "source_location": "L324",
     "weight": 1.0,
     "_origin": "ast"
   },
@@ -1015,25 +1085,14 @@ Raw outgoing calls for run_cycle_main run_cycle.py:L271 (6 edges)
     "context": "call",
     "confidence": "EXTRACTED",
     "source_file": "run_cycle.py",
-    "source_location": "L286",
+    "source_location": "L332",
     "weight": 1.0,
     "_origin": "ast"
   }
 ]
 
-Raw outgoing calls for run_cycle_execute run_cycle.py:L202 (4 edges)
+Raw outgoing calls for run_cycle_execute run_cycle.py:L246 (6 edges)
 [
-  {
-    "source": "run_cycle_execute",
-    "target": "dashboard_process_run_owned",
-    "relation": "calls",
-    "context": "call",
-    "confidence": "EXTRACTED",
-    "source_file": "run_cycle.py",
-    "source_location": "L211",
-    "weight": 1.0,
-    "_origin": "ast"
-  },
   {
     "source": "run_cycle_execute",
     "target": "run_cycle_audit_result",
@@ -1041,7 +1100,29 @@ Raw outgoing calls for run_cycle_execute run_cycle.py:L202 (4 edges)
     "context": "call",
     "confidence": "EXTRACTED",
     "source_file": "run_cycle.py",
-    "source_location": "L219",
+    "source_location": "L263",
+    "weight": 1.0,
+    "_origin": "ast"
+  },
+  {
+    "source": "run_cycle_execute",
+    "target": "run_cycle_parse_exit_lines",
+    "relation": "calls",
+    "context": "call",
+    "confidence": "EXTRACTED",
+    "source_file": "run_cycle.py",
+    "source_location": "L279",
+    "weight": 1.0,
+    "_origin": "ast"
+  },
+  {
+    "source": "run_cycle_execute",
+    "target": "run_cycle_exit_notice",
+    "relation": "calls",
+    "context": "call",
+    "confidence": "EXTRACTED",
+    "source_file": "run_cycle.py",
+    "source_location": "L280",
     "weight": 1.0,
     "_origin": "ast"
   },
@@ -1052,7 +1133,7 @@ Raw outgoing calls for run_cycle_execute run_cycle.py:L202 (4 edges)
     "context": "call",
     "confidence": "EXTRACTED",
     "source_file": "run_cycle.py",
-    "source_location": "L235",
+    "source_location": "L281",
     "weight": 1.0,
     "_origin": "ast"
   },
@@ -1063,7 +1144,18 @@ Raw outgoing calls for run_cycle_execute run_cycle.py:L202 (4 edges)
     "context": "call",
     "confidence": "EXTRACTED",
     "source_file": "run_cycle.py",
-    "source_location": "L248",
+    "source_location": "L294",
+    "weight": 1.0,
+    "_origin": "ast"
+  },
+  {
+    "source": "run_cycle_execute",
+    "target": "dashboard_process_run_owned",
+    "relation": "calls",
+    "context": "call",
+    "confidence": "EXTRACTED",
+    "source_file": "run_cycle.py",
+    "source_location": "L255",
     "weight": 1.0,
     "_origin": "ast"
   }
@@ -1073,34 +1165,10 @@ Raw outgoing calls for entry_authority_authorize_attempt entry_authority.py:L137
 [
   {
     "source": "entry_authority_authorize_attempt",
-    "target": "entry_state_lock",
-    "relation": "calls",
-    "context": "call",
-    "confidence": "EXTRACTED",
-    "confidence_score": 1.0,
-    "source_file": "entry_authority.py",
-    "source_location": "L140",
-    "weight": 1.0,
-    "_origin": "ast"
-  },
-  {
-    "source": "entry_authority_authorize_attempt",
     "target": "entry_authority_mode",
     "relation": "calls",
     "context": "call",
     "confidence": "EXTRACTED",
-    "source_file": "entry_authority.py",
-    "source_location": "L141",
-    "weight": 1.0,
-    "_origin": "ast"
-  },
-  {
-    "source": "entry_authority_authorize_attempt",
-    "target": "sqlite_ledger_read_stream_snapshot_readonly",
-    "relation": "calls",
-    "context": "call",
-    "confidence": "EXTRACTED",
-    "confidence_score": 1.0,
     "source_file": "entry_authority.py",
     "source_location": "L141",
     "weight": 1.0,
@@ -1152,17 +1220,6 @@ Raw outgoing calls for entry_authority_authorize_attempt entry_authority.py:L137
   },
   {
     "source": "entry_authority_authorize_attempt",
-    "target": "json_parsing_canonical_bytes",
-    "relation": "calls",
-    "context": "call",
-    "confidence": "EXTRACTED",
-    "source_file": "entry_authority.py",
-    "source_location": "L149",
-    "weight": 1.0,
-    "_origin": "ast"
-  },
-  {
-    "source": "entry_authority_authorize_attempt",
     "target": "entry_authority_attemptproof",
     "relation": "calls",
     "context": "call",
@@ -1180,6 +1237,41 @@ Raw outgoing calls for entry_authority_authorize_attempt entry_authority.py:L137
     "confidence": "EXTRACTED",
     "source_file": "entry_authority.py",
     "source_location": "L151",
+    "weight": 1.0,
+    "_origin": "ast"
+  },
+  {
+    "source": "entry_authority_authorize_attempt",
+    "target": "json_parsing_canonical_bytes",
+    "relation": "calls",
+    "context": "call",
+    "confidence": "EXTRACTED",
+    "source_file": "entry_authority.py",
+    "source_location": "L149",
+    "weight": 1.0,
+    "_origin": "ast"
+  },
+  {
+    "source": "entry_authority_authorize_attempt",
+    "target": "entry_state_lock",
+    "relation": "calls",
+    "context": "call",
+    "confidence": "EXTRACTED",
+    "confidence_score": 1.0,
+    "source_file": "entry_authority.py",
+    "source_location": "L140",
+    "weight": 1.0,
+    "_origin": "ast"
+  },
+  {
+    "source": "entry_authority_authorize_attempt",
+    "target": "sqlite_ledger_read_stream_snapshot_readonly",
+    "relation": "calls",
+    "context": "call",
+    "confidence": "EXTRACTED",
+    "confidence_score": 1.0,
+    "source_file": "entry_authority.py",
+    "source_location": "L141",
     "weight": 1.0,
     "_origin": "ast"
   }
@@ -1206,17 +1298,6 @@ Raw outgoing calls for opportunity_identity_resolve_event opportunity_identity.p
     "confidence": "EXTRACTED",
     "source_file": "opportunity_identity.py",
     "source_location": "L314",
-    "weight": 1.0,
-    "_origin": "ast"
-  },
-  {
-    "source": "opportunity_identity_resolve_event",
-    "target": "earnings_identity_evidence_resolve_earnings_capture",
-    "relation": "calls",
-    "context": "call",
-    "confidence": "EXTRACTED",
-    "source_file": "opportunity_identity.py",
-    "source_location": "L321",
     "weight": 1.0,
     "_origin": "ast"
   },
@@ -1250,17 +1331,6 @@ Raw outgoing calls for opportunity_identity_resolve_event opportunity_identity.p
     "confidence": "EXTRACTED",
     "source_file": "opportunity_identity.py",
     "source_location": "L337",
-    "weight": 1.0,
-    "_origin": "ast"
-  },
-  {
-    "source": "opportunity_identity_resolve_event",
-    "target": "retained_article_original_text",
-    "relation": "calls",
-    "context": "call",
-    "confidence": "EXTRACTED",
-    "source_file": "opportunity_identity.py",
-    "source_location": "L342",
     "weight": 1.0,
     "_origin": "ast"
   },
@@ -1327,6 +1397,28 @@ Raw outgoing calls for opportunity_identity_resolve_event opportunity_identity.p
     "confidence": "EXTRACTED",
     "source_file": "opportunity_identity.py",
     "source_location": "L383",
+    "weight": 1.0,
+    "_origin": "ast"
+  },
+  {
+    "source": "opportunity_identity_resolve_event",
+    "target": "earnings_identity_evidence_resolve_earnings_capture",
+    "relation": "calls",
+    "context": "call",
+    "confidence": "EXTRACTED",
+    "source_file": "opportunity_identity.py",
+    "source_location": "L321",
+    "weight": 1.0,
+    "_origin": "ast"
+  },
+  {
+    "source": "opportunity_identity_resolve_event",
+    "target": "retained_article_original_text",
+    "relation": "calls",
+    "context": "call",
+    "confidence": "EXTRACTED",
+    "source_file": "opportunity_identity.py",
+    "source_location": "L342",
     "weight": 1.0,
     "_origin": "ast"
   }
@@ -1465,18 +1557,6 @@ Raw outgoing calls for research_memory_transition_apply research_memory_transiti
   },
   {
     "source": "research_memory_transition_apply",
-    "target": "entry_state_lock",
-    "relation": "calls",
-    "context": "call",
-    "confidence": "EXTRACTED",
-    "confidence_score": 1.0,
-    "source_file": "research_memory_transition.py",
-    "source_location": "L147",
-    "weight": 1.0,
-    "_origin": "ast"
-  },
-  {
-    "source": "research_memory_transition_apply",
     "target": "research_memory_transition_snapshot",
     "relation": "calls",
     "context": "call",
@@ -1516,6 +1596,18 @@ Raw outgoing calls for research_memory_transition_apply research_memory_transiti
     "confidence": "EXTRACTED",
     "source_file": "research_memory_transition.py",
     "source_location": "L153",
+    "weight": 1.0,
+    "_origin": "ast"
+  },
+  {
+    "source": "research_memory_transition_apply",
+    "target": "entry_state_lock",
+    "relation": "calls",
+    "context": "call",
+    "confidence": "EXTRACTED",
+    "confidence_score": 1.0,
+    "source_file": "research_memory_transition.py",
+    "source_location": "L147",
     "weight": 1.0,
     "_origin": "ast"
   },
@@ -1610,6 +1702,977 @@ Raw outgoing calls for entry_eligibility_evaluate_buy entry_eligibility.py:L180 
     "confidence_score": 1.0,
     "source_file": "entry_eligibility.py",
     "source_location": "L226",
+    "weight": 1.0,
+    "_origin": "ast"
+  }
+]
+
+Raw outgoing calls for exit_engine_resolve_pending exit_engine.py:L108 (6 edges)
+[
+  {
+    "source": "exit_engine_resolve_pending",
+    "target": "exit_engine_unresolved",
+    "relation": "calls",
+    "context": "call",
+    "confidence": "EXTRACTED",
+    "source_file": "exit_engine.py",
+    "source_location": "L112",
+    "weight": 1.0,
+    "_origin": "ast"
+  },
+  {
+    "source": "exit_engine_resolve_pending",
+    "target": "exit_engine_active_intents",
+    "relation": "calls",
+    "context": "call",
+    "confidence": "EXTRACTED",
+    "source_file": "exit_engine.py",
+    "source_location": "L113",
+    "weight": 1.0,
+    "_origin": "ast"
+  },
+  {
+    "source": "exit_engine_resolve_pending",
+    "target": "exit_engine_exitstagefailure",
+    "relation": "calls",
+    "context": "call",
+    "confidence": "EXTRACTED",
+    "source_file": "exit_engine.py",
+    "source_location": "L115",
+    "weight": 1.0,
+    "_origin": "ast"
+  },
+  {
+    "source": "exit_engine_resolve_pending",
+    "target": "exit_engine_utc",
+    "relation": "calls",
+    "context": "call",
+    "confidence": "EXTRACTED",
+    "source_file": "exit_engine.py",
+    "source_location": "L121",
+    "weight": 1.0,
+    "_origin": "ast"
+  },
+  {
+    "source": "exit_engine_resolve_pending",
+    "target": "exit_engine_append",
+    "relation": "calls",
+    "context": "call",
+    "confidence": "EXTRACTED",
+    "source_file": "exit_engine.py",
+    "source_location": "L123",
+    "weight": 1.0,
+    "_origin": "ast"
+  },
+  {
+    "source": "exit_engine_resolve_pending",
+    "target": "exit_ledger_rows",
+    "relation": "calls",
+    "context": "call",
+    "confidence": "EXTRACTED",
+    "confidence_score": 1.0,
+    "source_file": "exit_engine.py",
+    "source_location": "L112",
+    "weight": 1.0,
+    "_origin": "ast"
+  }
+]
+
+Raw outgoing calls for exit_engine_run_exit_stage exit_engine.py:L185 (4 edges)
+[
+  {
+    "source": "exit_engine_run_exit_stage",
+    "target": "exit_engine_exitstagefailure",
+    "relation": "calls",
+    "context": "call",
+    "confidence": "EXTRACTED",
+    "source_file": "exit_engine.py",
+    "source_location": "L189",
+    "weight": 1.0,
+    "_origin": "ast"
+  },
+  {
+    "source": "exit_engine_run_exit_stage",
+    "target": "exit_engine_in_window",
+    "relation": "calls",
+    "context": "call",
+    "confidence": "EXTRACTED",
+    "source_file": "exit_engine.py",
+    "source_location": "L190",
+    "weight": 1.0,
+    "_origin": "ast"
+  },
+  {
+    "source": "exit_engine_run_exit_stage",
+    "target": "exit_engine_policy",
+    "relation": "calls",
+    "context": "call",
+    "confidence": "EXTRACTED",
+    "source_file": "exit_engine.py",
+    "source_location": "L194",
+    "weight": 1.0,
+    "_origin": "ast"
+  },
+  {
+    "source": "exit_engine_run_exit_stage",
+    "target": "exit_engine_run",
+    "relation": "calls",
+    "context": "call",
+    "confidence": "EXTRACTED",
+    "source_file": "exit_engine.py",
+    "source_location": "L206",
+    "weight": 1.0,
+    "_origin": "ast"
+  }
+]
+
+Raw outgoing calls for exit_engine_run exit_engine.py:L213 (21 edges)
+[
+  {
+    "source": "exit_engine_run",
+    "target": "exit_engine_active_intents",
+    "relation": "calls",
+    "context": "call",
+    "confidence": "EXTRACTED",
+    "source_file": "exit_engine.py",
+    "source_location": "L216",
+    "weight": 1.0,
+    "_origin": "ast"
+  },
+  {
+    "source": "exit_engine_run",
+    "target": "exit_engine_exitstagefailure",
+    "relation": "calls",
+    "context": "call",
+    "confidence": "EXTRACTED",
+    "source_file": "exit_engine.py",
+    "source_location": "L223",
+    "weight": 1.0,
+    "_origin": "ast"
+  },
+  {
+    "source": "exit_engine_run",
+    "target": "exit_engine_time",
+    "relation": "calls",
+    "context": "call",
+    "confidence": "EXTRACTED",
+    "source_file": "exit_engine.py",
+    "source_location": "L227",
+    "weight": 1.0,
+    "_origin": "ast"
+  },
+  {
+    "source": "exit_engine_run",
+    "target": "exit_engine_flatten",
+    "relation": "calls",
+    "context": "call",
+    "confidence": "EXTRACTED",
+    "source_file": "exit_engine.py",
+    "source_location": "L241",
+    "weight": 1.0,
+    "_origin": "ast"
+  },
+  {
+    "source": "exit_engine_run",
+    "target": "exit_engine_registry_parents",
+    "relation": "calls",
+    "context": "call",
+    "confidence": "EXTRACTED",
+    "source_file": "exit_engine.py",
+    "source_location": "L242",
+    "weight": 1.0,
+    "_origin": "ast"
+  },
+  {
+    "source": "exit_engine_run",
+    "target": "exit_engine_unresolved",
+    "relation": "calls",
+    "context": "call",
+    "confidence": "EXTRACTED",
+    "source_file": "exit_engine.py",
+    "source_location": "L243",
+    "weight": 1.0,
+    "_origin": "ast"
+  },
+  {
+    "source": "exit_engine_run",
+    "target": "exit_engine_dec",
+    "relation": "calls",
+    "context": "call",
+    "confidence": "EXTRACTED",
+    "source_file": "exit_engine.py",
+    "source_location": "L282",
+    "weight": 1.0,
+    "_origin": "ast"
+  },
+  {
+    "source": "exit_engine_run",
+    "target": "exit_engine_limit_price",
+    "relation": "calls",
+    "context": "call",
+    "confidence": "EXTRACTED",
+    "source_file": "exit_engine.py",
+    "source_location": "L306",
+    "weight": 1.0,
+    "_origin": "ast"
+  },
+  {
+    "source": "exit_engine_run",
+    "target": "exit_engine_append",
+    "relation": "calls",
+    "context": "call",
+    "confidence": "EXTRACTED",
+    "source_file": "exit_engine.py",
+    "source_location": "L315",
+    "weight": 1.0,
+    "_origin": "ast"
+  },
+  {
+    "source": "exit_engine_run",
+    "target": "exit_engine_row",
+    "relation": "calls",
+    "context": "call",
+    "confidence": "EXTRACTED",
+    "source_file": "exit_engine.py",
+    "source_location": "L315",
+    "weight": 1.0,
+    "_origin": "ast"
+  },
+  {
+    "source": "exit_engine_run",
+    "target": "exit_engine_run_defer",
+    "relation": "calls",
+    "context": "call",
+    "confidence": "EXTRACTED",
+    "source_file": "exit_engine.py",
+    "source_location": "L318",
+    "weight": 1.0,
+    "_origin": "ast"
+  },
+  {
+    "source": "exit_engine_run",
+    "target": "exit_ledger_rows",
+    "relation": "calls",
+    "context": "call",
+    "confidence": "EXTRACTED",
+    "confidence_score": 1.0,
+    "source_file": "exit_engine.py",
+    "source_location": "L214",
+    "weight": 1.0,
+    "_origin": "ast"
+  },
+  {
+    "source": "exit_engine_run",
+    "target": "exit_ledger_replacement_chain",
+    "relation": "calls",
+    "context": "call",
+    "confidence": "EXTRACTED",
+    "confidence_score": 1.0,
+    "source_file": "exit_engine.py",
+    "source_location": "L215",
+    "weight": 1.0,
+    "_origin": "ast"
+  },
+  {
+    "source": "exit_engine_run",
+    "target": "entry_expiry_sessions",
+    "relation": "calls",
+    "context": "call",
+    "confidence": "EXTRACTED",
+    "confidence_score": 1.0,
+    "source_file": "exit_engine.py",
+    "source_location": "L234",
+    "weight": 1.0,
+    "_origin": "ast"
+  },
+  {
+    "source": "exit_engine_run",
+    "target": "exit_policy_exit_cycle",
+    "relation": "calls",
+    "context": "call",
+    "confidence": "EXTRACTED",
+    "confidence_score": 1.0,
+    "source_file": "exit_engine.py",
+    "source_location": "L235",
+    "weight": 1.0,
+    "_origin": "ast"
+  },
+  {
+    "source": "exit_engine_run",
+    "target": "exit_ledger_started_positions",
+    "relation": "calls",
+    "context": "call",
+    "confidence": "EXTRACTED",
+    "confidence_score": 1.0,
+    "source_file": "exit_engine.py",
+    "source_location": "L244",
+    "weight": 1.0,
+    "_origin": "ast"
+  },
+  {
+    "source": "exit_engine_run",
+    "target": "exit_policy_position",
+    "relation": "calls",
+    "context": "call",
+    "confidence": "EXTRACTED",
+    "confidence_score": 1.0,
+    "source_file": "exit_engine.py",
+    "source_location": "L253",
+    "weight": 1.0,
+    "_origin": "ast"
+  },
+  {
+    "source": "exit_engine_run",
+    "target": "exit_policy_decide",
+    "relation": "calls",
+    "context": "call",
+    "confidence": "EXTRACTED",
+    "confidence_score": 1.0,
+    "source_file": "exit_engine.py",
+    "source_location": "L260",
+    "weight": 1.0,
+    "_origin": "ast"
+  },
+  {
+    "source": "exit_engine_run",
+    "target": "exit_policy_is_stuck",
+    "relation": "calls",
+    "context": "call",
+    "confidence": "EXTRACTED",
+    "confidence_score": 1.0,
+    "source_file": "exit_engine.py",
+    "source_location": "L313",
+    "weight": 1.0,
+    "_origin": "ast"
+  },
+  {
+    "source": "exit_engine_run",
+    "target": "exit_ledger_last_stuck_alert",
+    "relation": "calls",
+    "context": "call",
+    "confidence": "EXTRACTED",
+    "confidence_score": 1.0,
+    "source_file": "exit_engine.py",
+    "source_location": "L314",
+    "weight": 1.0,
+    "_origin": "ast"
+  },
+  {
+    "source": "exit_engine_run",
+    "target": "exit_ledger_next_client_id",
+    "relation": "calls",
+    "context": "call",
+    "confidence": "EXTRACTED",
+    "confidence_score": 1.0,
+    "source_file": "exit_engine.py",
+    "source_location": "L327",
+    "weight": 1.0,
+    "_origin": "ast"
+  }
+]
+
+Raw outgoing calls for exit_policy_decide exit_policy.py:L120 (4 edges)
+[
+  {
+    "source": "exit_policy_decide",
+    "target": "exit_policy_exit_cycle",
+    "relation": "calls",
+    "context": "call",
+    "confidence": "EXTRACTED",
+    "source_file": "exit_policy.py",
+    "source_location": "L122",
+    "weight": 1.0,
+    "_origin": "ast"
+  },
+  {
+    "source": "exit_policy_decide",
+    "target": "exit_policy_decision",
+    "relation": "calls",
+    "context": "call",
+    "confidence": "EXTRACTED",
+    "source_file": "exit_policy.py",
+    "source_location": "L124",
+    "weight": 1.0,
+    "_origin": "ast"
+  },
+  {
+    "source": "exit_policy_decide",
+    "target": "exit_policy_next_session",
+    "relation": "calls",
+    "context": "call",
+    "confidence": "EXTRACTED",
+    "source_file": "exit_policy.py",
+    "source_location": "L126",
+    "weight": 1.0,
+    "_origin": "ast"
+  },
+  {
+    "source": "exit_policy_decide",
+    "target": "exit_policy_last_planned_session",
+    "relation": "calls",
+    "context": "call",
+    "confidence": "EXTRACTED",
+    "source_file": "exit_policy.py",
+    "source_location": "L128",
+    "weight": 1.0,
+    "_origin": "ast"
+  }
+]
+
+Raw outgoing calls for exit_policy_exit_cycle exit_policy.py:L96 (2 edges)
+[
+  {
+    "source": "exit_policy_exit_cycle",
+    "target": "exit_policy_aware",
+    "relation": "calls",
+    "context": "call",
+    "confidence": "EXTRACTED",
+    "source_file": "exit_policy.py",
+    "source_location": "L97",
+    "weight": 1.0,
+    "_origin": "ast"
+  },
+  {
+    "source": "exit_policy_exit_cycle",
+    "target": "exit_policy_today",
+    "relation": "calls",
+    "context": "call",
+    "confidence": "EXTRACTED",
+    "source_file": "exit_policy.py",
+    "source_location": "L98",
+    "weight": 1.0,
+    "_origin": "ast"
+  }
+]
+
+Raw outgoing calls for exit_earnings_earnings_facts exit_earnings.py:L53 (6 edges)
+[
+  {
+    "source": "exit_earnings_earnings_facts",
+    "target": "exit_earnings_cached_history",
+    "relation": "calls",
+    "context": "call",
+    "confidence": "EXTRACTED",
+    "source_file": "exit_earnings.py",
+    "source_location": "L60",
+    "weight": 1.0,
+    "_origin": "ast"
+  },
+  {
+    "source": "exit_earnings_earnings_facts",
+    "target": "exit_earnings_recorder",
+    "relation": "calls",
+    "context": "call",
+    "confidence": "EXTRACTED",
+    "source_file": "exit_earnings.py",
+    "source_location": "L72",
+    "weight": 1.0,
+    "_origin": "ast"
+  },
+  {
+    "source": "exit_earnings_earnings_facts",
+    "target": "exit_policy_earningsfacts",
+    "relation": "calls",
+    "context": "call",
+    "confidence": "EXTRACTED",
+    "source_file": "exit_earnings.py",
+    "source_location": "L70",
+    "weight": 1.0,
+    "_origin": "ast"
+  },
+  {
+    "source": "exit_earnings_earnings_facts",
+    "target": "earnings_calendar_estimate_next_window",
+    "relation": "calls",
+    "context": "call",
+    "confidence": "EXTRACTED",
+    "confidence_score": 1.0,
+    "source_file": "exit_earnings.py",
+    "source_location": "L63",
+    "weight": 1.0,
+    "_origin": "ast"
+  },
+  {
+    "source": "exit_earnings_earnings_facts",
+    "target": "earnings_calendar_stockanalysis_earnings_date",
+    "relation": "calls",
+    "context": "call",
+    "confidence": "EXTRACTED",
+    "confidence_score": 1.0,
+    "source_file": "exit_earnings.py",
+    "source_location": "L75",
+    "weight": 1.0,
+    "_origin": "ast"
+  },
+  {
+    "source": "exit_earnings_earnings_facts",
+    "target": "earnings_calendar_nasdaq_earnings_date",
+    "relation": "calls",
+    "context": "call",
+    "confidence": "EXTRACTED",
+    "confidence_score": 1.0,
+    "source_file": "exit_earnings.py",
+    "source_location": "L88",
+    "weight": 1.0,
+    "_origin": "ast"
+  }
+]
+
+Raw outgoing calls for exit_ledger_append exit_ledger.py:L47 (2 edges)
+[
+  {
+    "source": "exit_ledger_append",
+    "target": "exit_ledger_validate",
+    "relation": "calls",
+    "context": "call",
+    "confidence": "EXTRACTED",
+    "source_file": "exit_ledger.py",
+    "source_location": "L48",
+    "weight": 1.0,
+    "_origin": "ast"
+  },
+  {
+    "source": "exit_ledger_append",
+    "target": "sqlite_ledger_append_jsonl",
+    "relation": "calls",
+    "context": "call",
+    "confidence": "EXTRACTED",
+    "source_file": "exit_ledger.py",
+    "source_location": "L48",
+    "weight": 1.0,
+    "_origin": "ast"
+  }
+]
+
+Raw outgoing calls for exit_ledger_replacement_chain exit_ledger.py:L63 (1 edges)
+[
+  {
+    "source": "exit_ledger_replacement_chain",
+    "target": "exit_ledger_links",
+    "relation": "calls",
+    "context": "call",
+    "confidence": "EXTRACTED",
+    "source_file": "exit_ledger.py",
+    "source_location": "L65",
+    "weight": 1.0,
+    "_origin": "ast"
+  }
+]
+
+Raw outgoing calls for broker_mcp_bridge_exit_operation broker_mcp_bridge.py:L408 (8 edges)
+[
+  {
+    "source": "broker_mcp_bridge_exit_operation",
+    "target": "broker_mcp_bridge_complete_open_orders",
+    "relation": "calls",
+    "context": "call",
+    "confidence": "EXTRACTED",
+    "source_file": "broker_mcp_bridge.py",
+    "source_location": "L418",
+    "weight": 1.0,
+    "_origin": "ast"
+  },
+  {
+    "source": "broker_mcp_bridge_exit_operation",
+    "target": "broker_mcp_bridge_first_dict",
+    "relation": "calls",
+    "context": "call",
+    "confidence": "EXTRACTED",
+    "source_file": "broker_mcp_bridge.py",
+    "source_location": "L423",
+    "weight": 1.0,
+    "_origin": "ast"
+  },
+  {
+    "source": "broker_mcp_bridge_exit_operation",
+    "target": "broker_mcp_bridge_listish",
+    "relation": "calls",
+    "context": "call",
+    "confidence": "EXTRACTED",
+    "source_file": "broker_mcp_bridge.py",
+    "source_location": "L430",
+    "weight": 1.0,
+    "_origin": "ast"
+  },
+  {
+    "source": "broker_mcp_bridge_exit_operation",
+    "target": "broker_mcp_bridge_exit_ref",
+    "relation": "calls",
+    "context": "call",
+    "confidence": "EXTRACTED",
+    "source_file": "broker_mcp_bridge.py",
+    "source_location": "L432",
+    "weight": 1.0,
+    "_origin": "ast"
+  },
+  {
+    "source": "broker_mcp_bridge_exit_operation",
+    "target": "broker_mcp_bridge_exit_price",
+    "relation": "calls",
+    "context": "call",
+    "confidence": "EXTRACTED",
+    "source_file": "broker_mcp_bridge.py",
+    "source_location": "L433",
+    "weight": 1.0,
+    "_origin": "ast"
+  },
+  {
+    "source": "broker_mcp_bridge_exit_operation",
+    "target": "broker_mcp_bridge_exit_classify",
+    "relation": "calls",
+    "context": "call",
+    "confidence": "EXTRACTED",
+    "source_file": "broker_mcp_bridge.py",
+    "source_location": "L437",
+    "weight": 1.0,
+    "_origin": "ast"
+  },
+  {
+    "source": "broker_mcp_bridge_exit_operation",
+    "target": "broker_normalization_latest_quote_request",
+    "relation": "calls",
+    "context": "call",
+    "confidence": "EXTRACTED",
+    "source_file": "broker_mcp_bridge.py",
+    "source_location": "L420",
+    "weight": 1.0,
+    "_origin": "ast"
+  },
+  {
+    "source": "broker_mcp_bridge_exit_operation",
+    "target": "broker_normalization_symbol_mapping",
+    "relation": "calls",
+    "context": "call",
+    "confidence": "EXTRACTED",
+    "source_file": "broker_mcp_bridge.py",
+    "source_location": "L423",
+    "weight": 1.0,
+    "_origin": "ast"
+  }
+]
+
+Raw outgoing calls for managed_reconciliation_exit_replacements managed_reconciliation.py:L101 (3 edges)
+[
+  {
+    "source": "managed_reconciliation_exit_replacements",
+    "target": "managed_reconciliation_read_rows",
+    "relation": "calls",
+    "context": "call",
+    "confidence": "EXTRACTED",
+    "source_file": "managed_reconciliation.py",
+    "source_location": "L107",
+    "weight": 1.0,
+    "_origin": "ast"
+  },
+  {
+    "source": "managed_reconciliation_exit_replacements",
+    "target": "managed_reconciliation_reconciliationblocked",
+    "relation": "calls",
+    "context": "call",
+    "confidence": "EXTRACTED",
+    "source_file": "managed_reconciliation.py",
+    "source_location": "L111",
+    "weight": 1.0,
+    "_origin": "ast"
+  },
+  {
+    "source": "managed_reconciliation_exit_replacements",
+    "target": "managed_reconciliation_require",
+    "relation": "calls",
+    "context": "call",
+    "confidence": "EXTRACTED",
+    "source_file": "managed_reconciliation.py",
+    "source_location": "L117",
+    "weight": 1.0,
+    "_origin": "ast"
+  }
+]
+
+Raw outgoing calls for managed_reconciliation_exit_legs managed_reconciliation.py:L155 (7 edges)
+[
+  {
+    "source": "managed_reconciliation_exit_legs",
+    "target": "managed_reconciliation_require",
+    "relation": "calls",
+    "context": "call",
+    "confidence": "EXTRACTED",
+    "source_file": "managed_reconciliation.py",
+    "source_location": "L159",
+    "weight": 1.0,
+    "_origin": "ast"
+  },
+  {
+    "source": "managed_reconciliation_exit_legs",
+    "target": "managed_reconciliation_number",
+    "relation": "calls",
+    "context": "call",
+    "confidence": "EXTRACTED",
+    "source_file": "managed_reconciliation.py",
+    "source_location": "L162",
+    "weight": 1.0,
+    "_origin": "ast"
+  },
+  {
+    "source": "managed_reconciliation_exit_legs",
+    "target": "managed_reconciliation_timestamp",
+    "relation": "calls",
+    "context": "call",
+    "confidence": "EXTRACTED",
+    "source_file": "managed_reconciliation.py",
+    "source_location": "L164",
+    "weight": 1.0,
+    "_origin": "ast"
+  },
+  {
+    "source": "managed_reconciliation_exit_legs",
+    "target": "managed_reconciliation_validate_leg",
+    "relation": "calls",
+    "context": "call",
+    "confidence": "EXTRACTED",
+    "source_file": "managed_reconciliation.py",
+    "source_location": "L169",
+    "weight": 1.0,
+    "_origin": "ast"
+  },
+  {
+    "source": "managed_reconciliation_exit_legs",
+    "target": "managed_reconciliation_validate_exit",
+    "relation": "calls",
+    "context": "call",
+    "confidence": "EXTRACTED",
+    "source_file": "managed_reconciliation.py",
+    "source_location": "L185",
+    "weight": 1.0,
+    "_origin": "ast"
+  },
+  {
+    "source": "managed_reconciliation_exit_legs",
+    "target": "managed_reconciliation_validate_replacement",
+    "relation": "calls",
+    "context": "call",
+    "confidence": "EXTRACTED",
+    "source_file": "managed_reconciliation.py",
+    "source_location": "L195",
+    "weight": 1.0,
+    "_origin": "ast"
+  },
+  {
+    "source": "managed_reconciliation_exit_legs",
+    "target": "managed_reconciliation_same_order",
+    "relation": "calls",
+    "context": "call",
+    "confidence": "EXTRACTED",
+    "source_file": "managed_reconciliation.py",
+    "source_location": "L199",
+    "weight": 1.0,
+    "_origin": "ast"
+  }
+]
+
+Raw outgoing calls for autotrader_reconcile_managed_exits_locked autotrader.py:L1073 (7 edges)
+[
+  {
+    "source": "autotrader_reconcile_managed_exits_locked",
+    "target": "autotrader_managed_entry_intents",
+    "relation": "calls",
+    "context": "call",
+    "confidence": "EXTRACTED",
+    "source_file": "autotrader.py",
+    "source_location": "L1078",
+    "weight": 1.0,
+    "_origin": "ast"
+  },
+  {
+    "source": "autotrader_reconcile_managed_exits_locked",
+    "target": "autotrader_exit_trigger",
+    "relation": "calls",
+    "context": "call",
+    "confidence": "EXTRACTED",
+    "source_file": "autotrader.py",
+    "source_location": "L1169",
+    "weight": 1.0,
+    "_origin": "ast"
+  },
+  {
+    "source": "autotrader_reconcile_managed_exits_locked",
+    "target": "autotrader_latest_order_statuses",
+    "relation": "calls",
+    "context": "call",
+    "confidence": "EXTRACTED",
+    "source_file": "autotrader.py",
+    "source_location": "L1192",
+    "weight": 1.0,
+    "_origin": "ast"
+  },
+  {
+    "source": "autotrader_reconcile_managed_exits_locked",
+    "target": "private_lineage_confirmed_fill_metadata",
+    "relation": "calls",
+    "context": "call",
+    "confidence": "EXTRACTED",
+    "source_file": "autotrader.py",
+    "source_location": "L1178",
+    "weight": 1.0,
+    "_origin": "ast"
+  },
+  {
+    "source": "autotrader_reconcile_managed_exits_locked",
+    "target": "private_lineage_private_lineage",
+    "relation": "calls",
+    "context": "call",
+    "confidence": "EXTRACTED",
+    "source_file": "autotrader.py",
+    "source_location": "L1178",
+    "weight": 1.0,
+    "_origin": "ast"
+  },
+  {
+    "source": "autotrader_reconcile_managed_exits_locked",
+    "target": "sqlite_ledger_read_jsonl",
+    "relation": "calls",
+    "context": "call",
+    "confidence": "INFERRED",
+    "confidence_score": 0.85,
+    "source_file": "autotrader.py",
+    "source_location": "L1078",
+    "weight": 1.0,
+    "_origin": "ast"
+  },
+  {
+    "source": "autotrader_reconcile_managed_exits_locked",
+    "target": "sqlite_ledger_append_jsonl",
+    "relation": "calls",
+    "context": "call",
+    "confidence": "INFERRED",
+    "confidence_score": 0.85,
+    "source_file": "autotrader.py",
+    "source_location": "L1203",
+    "weight": 1.0,
+    "_origin": "ast"
+  }
+]
+
+Raw incoming calls for exit_engine_resolve_pending exit_engine.py:L108 (1 edges)
+[
+  {
+    "source": "autotrader_run_locked",
+    "target": "exit_engine_resolve_pending",
+    "relation": "calls",
+    "context": "call",
+    "confidence": "EXTRACTED",
+    "confidence_score": 1.0,
+    "source_file": "autotrader.py",
+    "source_location": "L1587",
+    "weight": 1.0,
+    "_origin": "ast"
+  }
+]
+
+Raw incoming calls for exit_engine_run_exit_stage exit_engine.py:L185 (1 edges)
+[
+  {
+    "source": "autotrader_run_locked",
+    "target": "exit_engine_run_exit_stage",
+    "relation": "calls",
+    "context": "call",
+    "confidence": "EXTRACTED",
+    "confidence_score": 1.0,
+    "source_file": "autotrader.py",
+    "source_location": "L1624",
+    "weight": 1.0,
+    "_origin": "ast"
+  }
+]
+
+Raw incoming calls for exit_policy_decide exit_policy.py:L120 (1 edges)
+[
+  {
+    "source": "exit_engine_run",
+    "target": "exit_policy_decide",
+    "relation": "calls",
+    "context": "call",
+    "confidence": "EXTRACTED",
+    "confidence_score": 1.0,
+    "source_file": "exit_engine.py",
+    "source_location": "L260",
+    "weight": 1.0,
+    "_origin": "ast"
+  }
+]
+
+Raw incoming calls for exit_earnings_earnings_facts exit_earnings.py:L53 (1 edges)
+[
+  {
+    "source": "tests_test_exit_earnings_facts",
+    "target": "exit_earnings_earnings_facts",
+    "relation": "calls",
+    "context": "call",
+    "confidence": "EXTRACTED",
+    "confidence_score": 1.0,
+    "source_file": "tests/test_exit_earnings.py",
+    "source_location": "L47",
+    "weight": 1.0,
+    "_origin": "ast"
+  }
+]
+
+Raw incoming calls for exit_ledger_append exit_ledger.py:L47 (1 edges)
+[
+  {
+    "source": "exit_engine_append",
+    "target": "exit_ledger_append",
+    "relation": "calls",
+    "context": "call",
+    "confidence": "EXTRACTED",
+    "confidence_score": 1.0,
+    "source_file": "exit_engine.py",
+    "source_location": "L89",
+    "weight": 1.0,
+    "_origin": "ast"
+  }
+]
+
+Raw incoming calls for exit_ledger_replacement_chain exit_ledger.py:L63 (1 edges)
+[
+  {
+    "source": "exit_engine_run",
+    "target": "exit_ledger_replacement_chain",
+    "relation": "calls",
+    "context": "call",
+    "confidence": "EXTRACTED",
+    "confidence_score": 1.0,
+    "source_file": "exit_engine.py",
+    "source_location": "L215",
+    "weight": 1.0,
+    "_origin": "ast"
+  }
+]
+
+Raw incoming calls for broker_mcp_bridge_exit_operation broker_mcp_bridge.py:L408 (1 edges)
+[
+  {
+    "source": "broker_mcp_bridge_operation",
+    "target": "broker_mcp_bridge_exit_operation",
+    "relation": "calls",
+    "context": "call",
+    "confidence": "EXTRACTED",
+    "source_file": "broker_mcp_bridge.py",
+    "source_location": "L185",
+    "weight": 1.0,
+    "_origin": "ast"
+  }
+]
+
+Raw incoming calls for managed_reconciliation_exit_replacements managed_reconciliation.py:L101 (1 edges)
+[
+  {
+    "source": "managed_reconciliation_reconcile_detailed_locked",
+    "target": "managed_reconciliation_exit_replacements",
+    "relation": "calls",
+    "context": "call",
+    "confidence": "EXTRACTED",
+    "source_file": "managed_reconciliation.py",
+    "source_location": "L526",
     "weight": 1.0,
     "_origin": "ast"
   }

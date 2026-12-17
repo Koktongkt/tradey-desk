@@ -1,5 +1,5 @@
 {
-  "revision": "69587777f1d7f41b76f41f686cf21d67d6a0b92b",
+  "revision": "1b686390c81a1f8a04c2768d8893620527f00c4d",
   "scope": "Git-tree Python source/tests only: root *.py plus tests/, watchdog/, scripts/ *.py. No source execution.",
   "source_files": [
     {
@@ -9,13 +9,13 @@
     },
     {
       "path": "alpha_radar.py",
-      "sha256": "6ac87f0640c7de586ea29cb6fd7017f943c23460aa4a909e678503b44c61e1a5",
-      "bytes": 175158
+      "sha256": "385d07a703e83eaf67b0f8b39c7ef2007dbc52e48d55f9cf060d4448d02306c8",
+      "bytes": 175019
     },
     {
       "path": "autotrader.py",
-      "sha256": "15235673621c319ad06f4edeca8ef39ef2dc069618b5272f1ec58a0142664ba0",
-      "bytes": 97057
+      "sha256": "077d3a6284b23417bbeb5c826389d980abb535fb9858cb9fa1487160160309cd",
+      "bytes": 98698
     },
     {
       "path": "broker_credentials.py",
@@ -29,8 +29,8 @@
     },
     {
       "path": "broker_mcp_bridge.py",
-      "sha256": "9b421b96312062962a4489c24568ac5dfd73a1e502f735663c02636869e06ae3",
-      "bytes": 22522
+      "sha256": "7b1d8595d42d850fb12cd6d090f22af8deb44517a6ac91b055abe3a0bc1cf690",
+      "bytes": 28235
     },
     {
       "path": "broker_normalization.py",
@@ -178,6 +178,26 @@
       "bytes": 5722
     },
     {
+      "path": "exit_earnings.py",
+      "sha256": "e7e4516c3c3b29643bc7ab0b746698bfba6d6abebeae24a7d813ef17e3aa9187",
+      "bytes": 4323
+    },
+    {
+      "path": "exit_engine.py",
+      "sha256": "d3068da25da889fc57c9fc96fd518b6931e8cf4e1279cd273e67c3a6675ea987",
+      "bytes": 17515
+    },
+    {
+      "path": "exit_ledger.py",
+      "sha256": "90a8e998987987020a17ce44e8dae1322e9c522e6fe542ebb80ef2f81c5f8cc5",
+      "bytes": 4666
+    },
+    {
+      "path": "exit_policy.py",
+      "sha256": "07a604527b37160bf5086ac013804c83bcad5293d623da9979fed923c7570397",
+      "bytes": 5777
+    },
+    {
       "path": "extraction_compat.py",
       "sha256": "4cecc3a9caf642647516a65f3583090b9044141e5e9093be88c50128707eef86",
       "bytes": 16514
@@ -244,8 +264,8 @@
     },
     {
       "path": "managed_reconciliation.py",
-      "sha256": "0d075154af2fc6d3a4ed5c7a1fc227b35ded91f1483d31ae56551e6a92568092",
-      "bytes": 37398
+      "sha256": "cffef65d7589b9bf1286871f932661827dc0826b8c9e3581db164eff2e849a59",
+      "bytes": 42260
     },
     {
       "path": "market_data.py",
@@ -304,8 +324,8 @@
     },
     {
       "path": "publication_interpreter.py",
-      "sha256": "80a1577618ddfa26945c8704ac9a48f848f2f4b68d30df13388c6289e91f0252",
-      "bytes": 17554
+      "sha256": "ebb288e6e220fdce24fb5ded4086528f3a630ec13c49ea9e6fa576cae5ad8ac0",
+      "bytes": 17552
     },
     {
       "path": "publication_observation.py",
@@ -364,8 +384,8 @@
     },
     {
       "path": "run_cycle.py",
-      "sha256": "fb53ad8c5548fdfe33bb0d753952524ca5e4bec45a5dfbc8af8a4811500d35b1",
-      "bytes": 19596
+      "sha256": "a92524046017f52c814f2a3b0a8fb2c5b9e3a4c764c63f92a2eb4dc771110c07",
+      "bytes": 22023
     },
     {
       "path": "runtime_paths.py",
@@ -459,8 +479,8 @@
     },
     {
       "path": "tests/support_fixtures.py",
-      "sha256": "7a668f91824581b16f65b58d4d861961429e87ca98a0931424373690b4be0758",
-      "bytes": 1735
+      "sha256": "a8311c536e17a53b6cc6e939ed0cb17d26e8cb135cd088264806c74207583af6",
+      "bytes": 1926
     },
     {
       "path": "tests/task4_probe.py",
@@ -479,8 +499,8 @@
     },
     {
       "path": "tests/test_alpha_radar.py",
-      "sha256": "2139d87ba221358b8505bc98317037de9cbed70ee4365e6f2159e219750e130c",
-      "bytes": 128170
+      "sha256": "497a1836815827386d78ca94a3f965ba4b0ba0bb3154ffeb8bdaa4e079bce577",
+      "bytes": 130311
     },
     {
       "path": "tests/test_autotrader_reconciliation.py",
@@ -616,6 +636,36 @@
       "path": "tests/test_execution_policy.py",
       "sha256": "23b9a9a20329c57814a6a5d38d58142fe4c00b675e8d4ed63cd435b5bfdd6002",
       "bytes": 587
+    },
+    {
+      "path": "tests/test_exit_bridge.py",
+      "sha256": "390ce30ddea08e29f5633bc0a7a93d0c52368e73e48dd3be5521bebe2b270385",
+      "bytes": 7990
+    },
+    {
+      "path": "tests/test_exit_earnings.py",
+      "sha256": "dad22dafcc7845b05abcc62a38d6a892ac3203a525307925cea6d621b72c9eb3",
+      "bytes": 5087
+    },
+    {
+      "path": "tests/test_exit_engine.py",
+      "sha256": "43aeaee6191b4e0fa6234808902e516550118cfefda1685d1c042334f4fd2426",
+      "bytes": 18912
+    },
+    {
+      "path": "tests/test_exit_ledger.py",
+      "sha256": "fd9fb9c640fd6cc6c59eac847d440db1beb9f65f559d771d3f5deca9fc757f41",
+      "bytes": 4700
+    },
+    {
+      "path": "tests/test_exit_policy.py",
+      "sha256": "ab1449df93c08563b137d72c52959bbfc25604a3893b4cbdaec41d00bd38ef0e",
+      "bytes": 8314
+    },
+    {
+      "path": "tests/test_exit_reconciliation.py",
+      "sha256": "00138be8d8fc824cfdc80289bce186ab688bbcd3cc90ebaa829b64f4dc64a398",
+      "bytes": 9351
     },
     {
       "path": "tests/test_extraction_capacity_probe.py",
@@ -908,6 +958,11 @@
       "bytes": 28181
     },
     {
+      "path": "tests/test_watchdog_exit_replacement.py",
+      "sha256": "6116c5869338fc0ac96a3cc1090e4543c10aa2fba8db0bdd78c49fc5dd88e96c",
+      "bytes": 3917
+    },
+    {
       "path": "tests/test_watchdog_forward_lineage.py",
       "sha256": "60ce4e2fbeb62e336895a10ec9930d2f1bcbf6b83605fb8670d4749b6d23d89e",
       "bytes": 15020
@@ -994,13 +1049,13 @@
     },
     {
       "path": "watchdog/lineage.py",
-      "sha256": "df78a78b2bc41b633419f563f4e0da54481378934af47638b6306b965c6698cf",
-      "bytes": 19374
+      "sha256": "788a855e27384410bc988019aae48077444de91d554292f42b69b02a766cb920",
+      "bytes": 20006
     },
     {
       "path": "watchdog/mechanical.py",
-      "sha256": "7410afa1b338d9efd916be6fdf6d6fce62c8e9e03dabd18932149ef9a4da26bc",
-      "bytes": 10062
+      "sha256": "3c78f6294405b27295e158bd96233d18be80edc0f600e5195225f8fa7511fadc",
+      "bytes": 10529
     },
     {
       "path": "watchdog/notifications.py",
@@ -1009,8 +1064,8 @@
     },
     {
       "path": "watchdog/operational.py",
-      "sha256": "9ae0e4a2801eb6870131dcf2a7ac73c94575bcbad87a06ef3b0a89916e2e1a16",
-      "bytes": 7058
+      "sha256": "b256b0ceb1bbddd327366b376de8d3d96d28222d15ebfa888af2cbc32710a6ce",
+      "bytes": 7089
     },
     {
       "path": "watchdog/provider_gateway.py",
@@ -1024,8 +1079,8 @@
     },
     {
       "path": "watchdog/runtime.py",
-      "sha256": "4fab3dfc709e043d38759e22202cc0a34265cd8dae268e5880adc712639520ba",
-      "bytes": 12694
+      "sha256": "0596f5396bf4030b85cf463704e7d1079301c2e23a4ec7ed1693714974693d68",
+      "bytes": 13060
     },
     {
       "path": "watchdog/schedule.py",
@@ -1126,6 +1181,7 @@
     "docs/superpowers/plans/2026-11-11-stage2-acquisition-research-only.md",
     "docs/superpowers/plans/2026-11-12-simple-research-memory-replacement.md",
     "docs/superpowers/plans/2026-11-16-test-suite-reduction.md",
+    "docs/superpowers/plans/2026-12-16-mechanical-exit-engine.md",
     "docs/superpowers/specs/2026-10-07-position-portfolio-watchdog-design.md",
     "docs/superpowers/specs/2026-10-18-project-owned-extraction-design.md",
     "docs/superpowers/specs/2026-10-20-focused-coverage-25-design.md",
@@ -1137,6 +1193,7 @@
     "docs/superpowers/specs/2026-11-11-stage2-acquisition-research-only-design.md",
     "docs/superpowers/specs/2026-11-12-simple-research-memory-replacement-design.md",
     "docs/superpowers/specs/2026-11-16-test-suite-reduction-design.md",
+    "docs/superpowers/specs/2026-12-16-mechanical-exit-engine-design.md",
     "docs/watchdog-notifications.md",
     "docs/watchdog-operations.md",
     "docs/watchdog-runtime-readiness.md",
@@ -1184,8 +1241,8 @@
     "tests/test_manifest.json",
     "watchdog_config.json"
   ],
-  "total_files": 212,
-  "total_words": 228858,
+  "total_files": 223,
+  "total_words": 237250,
   "graphify_version": "0.9.75",
   "directed": false,
   "semantic_extraction": "empty; AST only; no model API",

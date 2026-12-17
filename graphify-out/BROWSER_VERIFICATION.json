@@ -1,10 +1,12 @@
 {
   "title": "graphify - graphify-out/graph.html",
-  "nodes": 5649,
-  "edges": 14592,
-  "loaded_nodes": 5649,
-  "network_nodes": 5649,
-  "communities_in_legend": 228,
+  "nodes": 5904,
+  "edges": 15250,
+  "loaded_nodes": 5904,
+  "loaded_edges": 15250,
+  "network_nodes": 5904,
+  "communities_in_legend": 220,
+  "footer_stats": "5904 nodes · 15250 edges · 220 communities",
   "canvas": {
     "width": 960,
     "height": 980
@@ -19,50 +21,52 @@
       "integrity": "sha384-Ux6phic9PEHJ38YtrijhkzyJ8yQlH8i/+buBR8s3mAZOJrP1gwyvAcIYl3GWtpX1"
     }
   ],
-  "renderer": "Playwright 1.65.2 driving Chromium (ms-playwright chromium-1248)",
+  "renderer": "Playwright 1.65.2 (Python, via uv) driving Chromium (ms-playwright chromium-1248 via executable_path)",
   "chromium_version": "156.0.8078.4",
   "page_errors": [],
   "console_errors": [],
   "failed_requests": [],
   "search_checks": {
+    "run_exit_stage": [
+      "run_exit_stage()"
+    ],
+    "resolve_pending": [
+      "resolve_pending()"
+    ],
+    "exit_policy": [
+      "exit_policy.py",
+      "test_exit_policy.py"
+    ],
+    "exit_ledger": [
+      "exit_ledger.py",
+      "test_exit_ledger.py"
+    ],
+    "earnings_facts": [
+      "earnings_facts()"
+    ],
+    "exit_operation": [
+      "exit_operation()"
+    ],
+    "replacement_chain": [
+      "replacement_chain()",
+      ".test_replacement_chain_resolves_multi_step()"
+    ],
     "synthesize_candidate": [
       "synthesize_candidate()"
     ],
-    "gather_evidence": [
-      "gather_evidence()",
-      ".test_gather_evidence_records_typed_fetch_failures()",
-      ".test_gather_evidence_types_still_alive_workers_and_is_deterministic()",
-      ".test_gather_evidence_timeout_goes_to_gateway_without_second_direct_attempt()",
-      ".test_gather_evidence_identical_urls_fetch_once_and_bind_result()",
-      ".test_gather_evidence_retries_connection_reset_once()",
-      ".test_gather_evidence_falls_back_on_timeout_after_retry()"
-    ],
     "authorize_attempt": [
       "authorize_attempt()"
-    ],
-    "resolve_event": [
-      "resolve_event()"
-    ],
-    "research_memory": [
-      "research_memory_for_bundle()",
-      "_research_memory_for_bundle()",
-      "research_memory.py",
-      "research_memory_transition.py",
-      "test_research_memory_keys.py",
-      "test_research_memory_radar.py",
-      "test_research_memory_store.py",
-      "test_research_memory_transition.py"
     ],
     "scheduled_slot": [
       "scheduled_slot()"
     ]
   },
   "search_method": "typed into #search via keyboard input events; results read from #search-results",
-  "visual_inspection": "graph-preview.png inspected with vision: network drawn; sidebar search box, NODE INFO, community legend names (e.g. \"Shared Test Imports\", \"Autotrader Order Proposals\", \"Entry Authority Execution Tests\") and footer \"5649 nodes · 14592 edges · 228 communities\" render legibly; no missing glyphs (DejaVu fonts present on host).",
-  "viz_node_limit_override": "graph has 5649 nodes > graphify default 5000 HTML limit; rendered full-node view with GRAPHIFY_VIZ_NODE_LIMIT=6000 (documented env knob). Browser loaded all nodes without page errors; layout is dense — use search/filters.",
-  "environment": "missing Chromium shared libs (atk, atk-bridge, atspi, cups, asound, Xdamage, XRes, avahi) provisioned by apt-get download + dpkg -x into isolated scratch via LD_LIBRARY_PATH; no system or app dependency changes. Page served from a scratch copy over 127.0.0.1 http (empty favicon supplied so the local server adds no 404).",
-  "html_sha256": "3a661da78bca6b44dc543f92c2e9601a6aa6f4d220933b77f636a8cd7c964e10",
-  "preview_sha256": "c59662d1b3f56219771ae38e350675582443d5c643ce8246cf5e788d782d8f6b",
-  "revision": "69587777f1d7f41b76f41f686cf21d67d6a0b92b",
+  "visual_inspection": "graph-preview.png and a run_exit_stage search screenshot inspected with vision: network drawn; sidebar search box, NODE INFO, community legend names (e.g. \"Live Radar Research Core\", \"Exit Engine Ledger Stage\", \"Watchdog Runtime Adapters\") and footer \"5904 nodes · 15250 edges · 220 communities\" render legibly; search result \"run_exit_stage()\" shown; no missing glyphs.",
+  "viz_node_limit_override": "graph has 5904 nodes > graphify default 5000 HTML limit; rendered full-node view with GRAPHIFY_VIZ_NODE_LIMIT=6000 (documented env knob). Browser loaded all nodes without page errors; layout is dense — use search/filters.",
+  "environment": "missing Chromium shared libs (atk, atk-bridge, atspi, cups, asound, Xdamage, plus avahi/XRes deps) provisioned by apt-get download + dpkg -x into isolated scratch via LD_LIBRARY_PATH; pip Playwright 1.65.2 expects headless-shell-1255, so the installed chromium-1248 build was launched via executable_path. No system or app dependency changes. Page served from a scratch copy over 127.0.0.1 http (empty favicon supplied so the local server adds no 404).",
+  "html_sha256": "2308e4639d2ca21042e1baf5981484412f5eece1dc81e381812e9e6e870511a7",
+  "preview_sha256": "e473abc52ba4af63c32b571ee8873dba8daafd39fca1eb2c4add0ae41a075119",
+  "revision": "1b686390c81a1f8a04c2768d8893620527f00c4d",
   "navigation": "local artifact file; no runtime app requested"
 }

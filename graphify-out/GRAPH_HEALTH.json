@@ -1,26 +1,26 @@
 {
-  "node_count": 5586,
+  "node_count": 5840,
   "unverified_node_count": 0,
-  "raw_edge_count": 15177,
+  "raw_edge_count": 15856,
   "non_object_edges": 0,
   "missing_endpoint_edges": 0,
-  "dangling_endpoint_edges": 1321,
+  "dangling_endpoint_edges": 1399,
   "external_reference_edges": 0,
-  "self_loop_edges": 26,
-  "valid_candidate_edges": 13856,
+  "self_loop_edges": 27,
+  "valid_candidate_edges": 14457,
   "exact_duplicate_edges": 0,
-  "directed_unique_endpoint_pairs": 13274,
-  "directed_same_endpoint_collapsed_edges": 582,
-  "undirected_unique_endpoint_pairs": 13273,
-  "undirected_same_endpoint_collapsed_edges": 583,
-  "same_endpoint_group_count": 573,
-  "relation_variant_groups": 528,
+  "directed_unique_endpoint_pairs": 13854,
+  "directed_same_endpoint_collapsed_edges": 603,
+  "undirected_unique_endpoint_pairs": 13853,
+  "undirected_same_endpoint_collapsed_edges": 604,
+  "same_endpoint_group_count": 593,
+  "relation_variant_groups": 540,
   "source_file_variant_groups": 0,
   "source_location_variant_groups": 7,
-  "context_variant_groups": 39,
+  "context_variant_groups": 47,
   "post_build_graph_type": "Graph",
-  "post_build_node_count": 5649,
-  "post_build_edge_count": 14592,
+  "post_build_node_count": 5904,
+  "post_build_edge_count": 15250,
   "post_build_error": "",
   "producer_suppression": {
     "path": "graphify/extract.py (graphifyy==0.9.75)",
@@ -125,6 +125,29 @@
       ]
     },
     {
+      "source": "exit_earnings_earnings_facts",
+      "target": "exit_policy_earningsfacts",
+      "edge_count": 3,
+      "relations": [
+        "calls",
+        "references",
+        "uses"
+      ],
+      "source_files": [
+        "exit_earnings.py"
+      ],
+      "source_locations": [
+        "L53",
+        "L58",
+        "L70"
+      ],
+      "contexts": [
+        "",
+        "call",
+        "return_type"
+      ]
+    },
+    {
       "source": "opportunity_admin_observe_completed_close",
       "target": "opportunity_state_conditionobservation",
       "edge_count": 3,
@@ -185,29 +208,6 @@
       "source_locations": [
         "L740",
         "L747"
-      ],
-      "contexts": [
-        "",
-        "call",
-        "return_type"
-      ]
-    },
-    {
-      "source": "opportunity_admin_restore_reopening_claim",
-      "target": "opportunity_state_reopeningclaim",
-      "edge_count": 3,
-      "relations": [
-        "calls",
-        "references",
-        "uses"
-      ],
-      "source_files": [
-        "opportunity_admin.py"
-      ],
-      "source_locations": [
-        "L788",
-        "L789",
-        "L818"
       ],
       "contexts": [
         "",
