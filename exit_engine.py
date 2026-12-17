@@ -288,7 +288,10 @@ def _run(root, cfg, policy, bridge, now, earnings) -> list[str]:
         sl0 = [leg for leg in legs if (leg.get("type") or leg.get("order_type")) == "stop"]
         current_ref = chain.get(str(tp0[0].get("client_order_id")), str(tp0[0].get("client_order_id"))) if len(tp0) == 1 else None
         tp = opened.get(current_ref) if current_ref else None
-        sl = opened.get(str(sl0[0].get("client_order_id"))) if len(sl0) == 1 else None
+        sl_ref = str(sl0[0].get("client_order_id")) if len(sl0) == 1 else None
+        # Alpaca's status=open listing omits a bracket's held stop leg; this
+        # cycle's parent readback (reconcile_many) carries its live status.
+        sl = (opened.get(sl_ref) or sl0[0]) if sl_ref else None
         ready = (tp is not None and sl is not None and tp.get("status") == "new"
                  and _dec(tp.get("filled_qty") or 0) == 0 and _dec(tp.get("qty")) == quantity
                  and str(tp.get("side")) == "sell" and str(tp.get("symbol")) == symbol

@@ -117,6 +117,19 @@ class ExitEngineTests(unittest.TestCase):
         self.assertEqual(rows[1]['replaced_order_id'], 'id-tp-GEO')
         self.assertEqual(rows[1]['replacement_order_id'], 'new-tp-GEO-x1')
 
+    def test_held_stop_absent_from_open_listing_uses_parent_readback(self):
+        # Live Alpaca shape (2026-12-16): status=open lists the active take-profit
+        # leg but not its held stop sibling; the parent readback carries it.
+        self.open_orders = [o for o in self.open_orders if o['type'] != 'stop']
+        lines = self.run_stage()
+        self.assertEqual(lines, ['EXIT_SUBMITTED time_stop GEO 15 @ 31.46', 'EXIT_SUBMITTED time_stop TXT 6 @ 85.01'])
+
+    def test_stop_leg_not_live_in_parent_readback_defers(self):
+        self.open_orders = [o for o in self.open_orders if o['type'] != 'stop']
+        self.parents['p-GEO']['legs'][1]['status'] = 'canceled'
+        lines = self.run_stage()
+        self.assertIn('EXIT_DEFERRED exit_protection_not_ready GEO', lines)
+
     def test_no_action_outside_exit_cycles(self):
         self.now = at('2026-12-16', '13:18')
         self.assertEqual(self.run_stage(), [])
