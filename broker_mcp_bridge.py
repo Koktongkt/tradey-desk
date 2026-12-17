@@ -167,6 +167,109 @@ def earnings_state(event_at:Any,calendar:Any,now:datetime|None=None)->tuple[str,
     except Exception:
         return "unknown",None
 
+NY=ZoneInfo("America/New_York")
+# Historical SIP bars are only licensed once 15 minutes old; ask for a safe margin.
+SIP_DELAY=timedelta(minutes=20)
+
+def provider_error(x:Any)->bool:
+    if isinstance(x,dict):
+        if x.get("error") not in (None,"",False,{}):return True
+        return any(provider_error(v) for v in x.values())
+    if isinstance(x,list):return any(provider_error(v) for v in x)
+    return False
+
+def _bar_time(bar:dict[str,Any])->datetime|None:
+    try:return datetime.fromisoformat(str(bar.get("t") or bar.get("timestamp")).replace("Z","+00:00"))
+    except ValueError:return None
+
+def completed_daily_bars(raw:Any,symbol:str,now:datetime)->list[tuple[str,float]]:
+    """(NY session date, close) for completed sessions only, ascending."""
+    today=now.astimezone(NY)
+    session_done=today.hour*60+today.minute>=16*60+20
+    out={}
+    for bar in symbol_bars(raw,symbol):
+        stamp=_bar_time(bar);close=finite_number(bar.get("c") if bar.get("c") is not None else bar.get("close"),positive=True)
+        if stamp is None or close is None:continue
+        day=stamp.astimezone(NY).date()
+        if day>today.date() or (day==today.date() and not session_done):continue
+        out[day.isoformat()]=close
+    return sorted(out.items())
+
+async def daily_closes(a:Alpaca,symbol:str,start:str,now:datetime,adjustment:str|None=None)->list[tuple[str,float]]:
+    args={"symbol":symbol,"timeframe":"1Day","start":start,"end":(now-SIP_DELAY).isoformat(),"limit":10000}
+    if adjustment:args["adjustment"]=adjustment
+    raw=await a.call("get_stock_bars",args)
+    if provider_error(raw):raise RuntimeError("market_data_unavailable")
+    return completed_daily_bars(raw,symbol,now)
+
+async def candidate_outcome_prices(a:Alpaca,candidates:list[Any])->list[dict[str,Any]]:
+    """Closes 1/3/5/10/30 completed sessions after research, with SPY alongside.
+
+    One bounded read per symbol (not per candidate). A benchmark failure or a
+    failure of every symbol raises, so the nightly job reports it instead of
+    silently publishing nothing.
+    """
+    now=datetime.now(timezone.utc)
+    rows=[]
+    for c in candidates if isinstance(candidates,list) else []:
+        if not isinstance(c,dict):continue
+        symbol=str(c.get("symbol","")).upper()
+        try:at=datetime.fromisoformat(str(c.get("researched_at")).replace("Z","+00:00"))
+        except ValueError:continue
+        if not re.fullmatch(r"[A-Z]{1,6}",symbol) or at.tzinfo is None or finite_number(c.get("spy_price"),positive=True) is None or finite_number(c.get("price"),positive=True) is None:continue
+        rows.append((c,symbol,at))
+    if not rows:return []
+    starts:dict[str,datetime]={}
+    for _,symbol,at in rows:starts[symbol]=min(starts.get(symbol,at),at)
+    earliest=min(starts.values())
+    gate=asyncio.Semaphore(8)
+    async def fetch(symbol:str,start:datetime):
+        async with gate:
+            try:return symbol,await daily_closes(a,symbol,start.astimezone(timezone.utc).date().isoformat(),now)
+            except Exception:return symbol,None
+    fetched=dict(await asyncio.gather(fetch("SPY",earliest),*(fetch(s,t) for s,t in starts.items() if s!="SPY")))
+    if fetched.get("SPY") is None:raise RuntimeError("outcome_benchmark_unavailable")
+    if all(v is None for k,v in fetched.items() if k!="SPY") and any(s!="SPY" for s in starts):raise RuntimeError("outcome_market_data_unavailable")
+    out=[]
+    for c,symbol,at in rows:
+        closes=fetched.get(symbol)
+        if not closes:continue
+        first=at.astimezone(NY).date().isoformat()
+        sb=[x for x in closes if x[0]>first];pb=dict(fetched["SPY"])
+        prices={};spy_prices={}
+        for h in (1,3,5,10,30):
+            if len(sb)>=h and sb[h-1][0] in pb:prices[str(h)]=sb[h-1][1];spy_prices[str(h)]=pb[sb[h-1][0]]
+        if prices:out.append({"candidate_id":c.get("candidate_id"),"symbol":symbol,"researched_at":c["researched_at"],"entry_price":float(c["price"]),"spy_entry":float(c["spy_price"]),"prices":prices,"spy_prices":spy_prices,"traded":bool(c.get("traded"))})
+    return out
+
+def _history_points(raw:Any)->list[tuple[str,float]]:
+    data=raw if isinstance(raw,dict) else {}
+    stamps,equity=data.get("timestamp"),data.get("equity")
+    if not isinstance(stamps,list) or not isinstance(equity,list) or len(stamps)!=len(equity):raise RuntimeError("portfolio_history_invalid")
+    out={}
+    for stamp,value in zip(stamps,equity):
+        number=finite_number(value,positive=True)
+        if isinstance(stamp,bool) or not isinstance(stamp,(int,float)) or number is None:continue
+        out[datetime.fromtimestamp(stamp,NY).date().isoformat()]=round(number,2)
+    return sorted(out.items())
+
+async def _history_block(a:Alpaca,start:Any)->dict[str,Any]:
+    """Daily broker equity plus dividend-adjusted SPY closes (total return) since start."""
+    if start is None:return {}
+    try:
+        day=datetime.fromisoformat(str(start)).date()
+        now=datetime.now(timezone.utc)
+        if not now.date()-timedelta(days=3700)<=day<=now.date():raise ValueError
+        raw,spy=await asyncio.gather(
+            a.call("get_portfolio_history",{"start":f"{day.isoformat()}T00:00:00Z","end":now.isoformat().replace("+00:00","Z"),"timeframe":"1D"}),
+            daily_closes(a,"SPY",day.isoformat(),now,adjustment="all"))
+        equity=_history_points(raw)
+        if not equity or not spy:raise RuntimeError("history_empty")
+        return {"history":{"equity":[list(x) for x in equity],"spy":[list(x) for x in spy],"spy_adjustment":"all"}}
+    except Exception as error:
+        return {"history":None,"history_error":str(error) if str(error) in {"market_data_unavailable","portfolio_history_invalid","history_empty"} else "history_unavailable"}
+
+
 async def complete_open_orders(a:Alpaca)->list[dict[str,Any]]:
     """Bounded complete nested read; a full page might truncate, so block.
 
@@ -220,6 +323,7 @@ async def operation(a:Alpaca,op:str,p:dict[str,Any])->Any:
                 "day_excess_pct":round(day_return-spy_return,4) if day_return is not None and spy_return is not None else None,
             },
             "holdings":sorted(holdings,key=lambda row:str(row["symbol"])),
+            **(await _history_block(a,p.get("history_start"))),
         }
     if op in {"snapshot","review"}:
         symbol=str((p.get("order") or {}).get("symbol") or p.get("symbol") or "").upper()
@@ -369,20 +473,7 @@ async def operation(a:Alpaca,op:str,p:dict[str,Any])->Any:
             "orders":orders,
         }
     if op=="outcomes":
-        out=[]; now=datetime.now(timezone.utc).isoformat()
-        for c in p.get("candidates",[]):
-            symbol=str(c.get("symbol","")).upper()
-            if not symbol or not c.get("researched_at") or not c.get("spy_price"):continue
-            raw=await a.call("get_stock_bars",{"symbol":f"{symbol},SPY","timeframe":"1Day","start":c["researched_at"],"end":now,"limit":100})
-            sb=sorted(symbol_bars(raw,symbol),key=lambda b:str(b.get("t") or b.get("timestamp") or ""))
-            pb=sorted(symbol_bars(raw,"SPY"),key=lambda b:str(b.get("t") or b.get("timestamp") or ""))
-            prices={};spy_prices={}
-            for h in (1,3,5,10,30):
-                if len(sb)>=h and len(pb)>=h:
-                    sc=sb[h-1].get("c") or sb[h-1].get("close");pc=pb[h-1].get("c") or pb[h-1].get("close")
-                    if sc is not None and pc is not None:prices[str(h)]=float(sc);spy_prices[str(h)]=float(pc)
-            if prices:out.append({"candidate_id":c.get("candidate_id"),"symbol":symbol,"researched_at":c["researched_at"],"entry_price":float(c["price"]),"spy_entry":float(c["spy_price"]),"prices":prices,"spy_prices":spy_prices,"traded":bool(c.get("traded"))})
-        return out
+        return await candidate_outcome_prices(a,p.get("candidates",[]))
     raise RuntimeError("unknown operation")
 
 # --- Mechanical exit operations (exit_engine only) -------------------------

@@ -343,11 +343,11 @@ class PipelineTests(unittest.TestCase):
         self.assertIn("Decision log",html)
         self.assertIn("d.decision_audit",html)
 
-    def test_dashboard_activity_has_today_default_and_requested_date_filters(self):
+    def test_dashboard_activity_defaults_to_last_week_with_requested_date_filters(self):
         html=public_dashboard.html_template()
         self.assertIn('id="activity-range"',html)
-        self.assertIn('<option value="today" selected>Today</option>',html)
-        for value,label in (("24h","Last 24 hours"),("5d","Last 5 days"),("week","Last week"),("month","Last month"),("year","Last year"),("all","All"),("custom","Custom dates")):
+        self.assertIn('<option value="week" selected>Last week</option>',html)
+        for value,label in (("today","Today"),("24h","Last 24 hours"),("5d","Last 5 days"),("month","Last month"),("year","Last year"),("all","All"),("custom","Custom dates")):
             self.assertIn(f'<option value="{value}">{label}</option>',html)
         self.assertIn('type="date" id="activity-from"',html)
         self.assertIn('type="date" id="activity-to"',html)

@@ -72,7 +72,8 @@
    "test_exit_ledger",
    "test_exit_reconciliation",
    "test_exit_engine",
-   "test_watchdog_exit_replacement"
+   "test_watchdog_exit_replacement",
+   "test_dashboard_performance"
   ],
   "scenario": [
    "test_autotrader_reconciliation",
