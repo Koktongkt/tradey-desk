@@ -2,22 +2,25 @@
 
 [Interactive workflow](tradey-desk.workflow.html) · [Editable JSON](tradey-desk.workflow.json) · [PNG preview](tradey-desk-preview.png) · [SVG export](tradey-desk-preview.svg) · [Source evidence](SOURCE_EVIDENCE.json) · [Validation summary](VALIDATION.json)
 
-Download and open the HTML locally; GitHub does not execute HTML. The standalone viewer retains light/dark themes, zoom, source inspection, focus/search, route exploration and native exports. The newly generated PNG is **4026×3456**. Native PNG/SVG exports exclude viewer controls and source badges; the decorative grid remains. `tradey-desk.html` is an unchanged **historical artifact**, not the current workflow.
+Download and open the HTML locally; GitHub does not execute HTML. The standalone viewer retains light/dark themes, zoom, source inspection, focus/search, route exploration and native exports. The newly generated PNG is **3990×4110**. Native PNG/SVG exports exclude viewer controls and source badges; the decorative grid remains. `tradey-desk.html` is an unchanged **historical artifact**, not the current workflow.
 
 ## Frozen source, not operational readback
 
-This refresh describes committed main source **`69587777f1d7f41b76f41f686cf21d67d6a0b92b`**, inspected from an isolated detached worktree. It does not establish current account state, installed schedules, **opportunity-policy or research-memory activation**, live model/broker execution, alert delivery or deployment. No deploy or push was performed. Runtime tests were not rerun by this documentation worker.
+This refresh describes committed main source **`1b686390c81a1f8a04c2768d8893620527f00c4d`**, inspected from an isolated detached worktree. It does not establish current account state, installed schedules, **opportunity-policy or research-memory activation**, live model/broker execution, alert delivery or deployment. Publishing these documents is not a deployment. Runtime tests were not rerun for this documentation refresh.
 
-The diagram has **85 source citations** (at most three per node) bound to committed blobs and valid inclusive ranges. `SOURCE_EVIDENCE.json` records their SHA-256 identities and **27 supplemental ranges** supporting overview cards. SRC markers remain local-only, without implying remote publication or access. `VALIDATION.json` is a portable summary of real local receipts, not an Archify delivery sidecar. Machine-specific delivery/browser receipts and screenshots are intentionally not committed.
+The diagram (40 nodes, 39 edges, 7 lanes, 12 cards) has **103 source citations** (at most three per node) bound to committed blobs and valid inclusive ranges. `SOURCE_EVIDENCE.json` records their SHA-256 identities and **49 supplemental ranges** supporting overview cards. SRC markers remain local-only, without implying remote publication or access. `VALIDATION.json` is a portable summary of real local receipts, not an Archify delivery sidecar. Machine-specific delivery/browser receipts and screenshots are intentionally not committed.
 
-## What changed since the 237b825 diagram
+## What changed since the 6958777 diagram
 
-- **Scheduler folded into discovery.** The research lane now starts at *Scheduled discovery*; cadence detail lives in the cadence card.
-- **New *Admission gate* (research).** Runs after evidence ranking and before synthesis. Without activation it only diverts acquisition-hinted leads; activated policies add identity/allowance or research-memory admission (below).
-- **New *Entry authority* (decision)** replaces *Broker + market truth*: activation-gated allowance / exact-dossier checks, the bounded broker observation and the no-add-on rule. New exception node **No new entry** (held / spent / already reviewed).
-- **Reconcile first** now journals exact broker full fills of saved pending entries; partial accounting stays unsupported.
-- **Reviewers** persist only exact `APPROVE`/`HOLD` outputs.
-- Node labels were shortened after visual review; the dashboard node reflects the dark/light redesign.
+- **New lane *2a Mechanical exit • before entries*.** At exit windows, *Reconcile first* branches to *Exit policy* (time stop when the planned horizon is reached on the broker calendar, entry day inclusive; earnings protection when a confirmed report is imminent). *Earnings dates* come from StockAnalysis and Nasdaq (earlier date wins; lookup failure never means "no report"; past dates ignored). *Exit guards* check quote age ≤120 s, spread ≤600 bps and broker quantity = managed quantity. *Reprice take-profit* replaces the live bracket take-profit at bid −10 bps (≤150 bps below bid, above the stop; at or below the stop the stop handles it), so the stop stays live. *Exit ledger* records the real exit reason.
+- **Alert-only rejection.** If the broker rejects the reprice, *Exit alert only* (`exit_replace_rejected`); there is no cancel-and-sell fallback.
+- **No exit → entries.** Only a cycle with no exit-stage output continues to *Entry authority*; the dossier now feeds *Entry authority* (where the code reads it).
+- **Reconcile first** follows replaced take-profit legs (*Fills + exit lineage*); lineage conflicts block.
+- **Research model** label: sequential synthesis uses the pinned ChatGPT `gpt-6.2-sol`.
+
+## Mechanical exits (Phase 1)
+
+The exit stage runs inside the autotrader cycle under the entry lock, after pending/exit/protection reconciliation and before entries; any exit-stage output ends the cycle. Windows are close−22 and close−2 (15:38/15:58 ET; 12:38/12:58 on early closes) and 09:58, repeating every session; `exit_stuck` alerts after three sessions. At most three new exits per day. Mechanical exits skip the model reviewers but keep deterministic validation, a bounded limit price and broker readback. The kill switch blocks exits; `exit_policy.enabled=false` disables exits alone. Registered-OCO positions and partial exit fills alert or block rather than trade. The watchdog follows ledgered replacements and stays read-only. Whether paper Alpaca accepts the take-profit reprice is a runtime fact this frozen-source diagram does not establish.
 
 ## Activation-gated admission and entry authority
 

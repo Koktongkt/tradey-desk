@@ -1,11 +1,15 @@
 {
   "schema_version": 1,
-  "source_revision": "69587777f1d7f41b76f41f686cf21d67d6a0b92b",
+  "source_revision": "1b686390c81a1f8a04c2768d8893620527f00c4d",
   "diagram_type": "workflow",
   "archify_version": "3.0.1",
-  "archify_update_notice": "Receipt reported update.noticeRequired=true: 3.2.0 available; installed 3.0.1 was used unchanged.",
-  "source_citations": 85,
-  "supplemental_ranges": 27,
+  "archify_update_notice": "Receipt reported update.noticeRequired=true: 3.3.5 available; installed 3.0.1 was used unchanged.",
+  "nodes": 40,
+  "edges": 39,
+  "lanes": 7,
+  "cards": 12,
+  "source_citations": 103,
+  "supplemental_ranges": 49,
   "validation": {
     "checksPassed": 9,
     "checkCount": 9,
@@ -19,6 +23,15 @@
     "deliver": "pass",
     "check": "pass",
     "browser-check": "pass"
+  },
+  "finalize": {
+    "exit_code": 0,
+    "status": "pass",
+    "viewBox": [
+      1226,
+      1216
+    ],
+    "visual_review_recommendation": "inspect-route-readability (routesOverSuggestedBends=3, routesOverSuggestedStretch=2; no crossings)"
   },
   "browser": {
     "engine": "Chrome for Testing headless shell 156.0.8078.4",
@@ -43,80 +56,81 @@
     "themes": "light at all; dark at both endpoints",
     "detail": "read",
     "motion": "still",
-    "environment_note": "Missing browser shared libraries were supplied from extracted packages in isolated scratch storage via LD_LIBRARY_PATH; system DejaVu fonts were present. Browser sandbox opt-out was confined to this local artifact inspection."
+    "environment_note": "Missing browser shared libraries were supplied from extracted packages in isolated scratch storage via LD_LIBRARY_PATH. Browser sandbox opt-out (ARCHIFY_CHROME_NO_SANDBOX) was confined to this local artifact inspection."
   },
   "visual_review": {
     "status": "passed",
-    "correction_rounds": 1,
+    "correction_rounds": 0,
     "inspected": [
-      "1440x900 light",
+      "1440x900 light (visual-check capture)",
       "1440x900 dark",
       "2048x1320 light",
       "2048x1320 dark",
-      "native PNG export",
-      "scrolled explanatory cards"
+      "native PNG export (full and zoomed exit/decision lanes)"
     ],
     "observations": [
-      "Glyphs render in all inspected captures and exports.",
-      "First font-ready capture showed several long node labels/sublabels touching node borders at 1440px; labels were shortened once and the candidate re-finalized. No clipped nodes or overlapping labels observed afterwards.",
-      "Supporting diagram text is small at laptop scale; zoom and explanation cards provide detail.",
-      "Advisory route detours remain on dossier/reconciliation, journal/outcomes and reconciliation/expiry; no crossings and no gate failures."
+      "Glyphs render in all inspected captures and the native PNG; no clipped node labels, tags or overlapping edge labels were observed in the new exit lane or the decision lane.",
+      "New lane '2a Mechanical exit • before entries' sits between research and decision; reconcile → Exit policy ('exit window') and Reprice → Exit alert only ('rejected') read clearly.",
+      "Layout iterations before the first passing finalize were automated-gate repairs (corridor overlap, desktop-readability width), not perceptual corrections: dossier now feeds Entry authority ('next trader slot'), and two gap labels were shortened ('no exit', 'prechecked').",
+      "Supporting sublabels/tags are small at 1440px; zoom and explanation cards carry detail. 'Broker + ledger reads' sits close to its node border at 1440px (unchanged node).",
+      "Advisory detours remain on dossier→authority, journal→outcomes, reconcile→exit policy and reconcile→expiry; no crossings and no gate failures."
     ]
   },
   "exports": [
     {
       "format": "svg",
+      "variant": "auto (host theme)",
       "receipt": {
         "data-last-export-format": "svg",
-        "data-last-export-bytes": "199895",
+        "data-last-export-bytes": "213771",
         "data-last-export-canonical": "true"
       },
-      "bytes": 199895
+      "bytes": 213771
     },
     {
       "format": "png",
       "receipt": {
         "data-last-export-format": "png",
-        "data-last-export-bytes": "1133051",
+        "data-last-export-bytes": "1351755",
         "data-last-export-canonical": "true"
       },
-      "bytes": 1133051
+      "bytes": 1351755
     }
   ],
   "png_dimensions": [
-    4026,
-    3456
+    3990,
+    4110
   ],
   "artifacts": [
     {
       "path": "docs/process-flow/tradey-desk.workflow.json",
-      "sha256": "9502673405d20217f5cf9191e7bba40719a161359da0d6ab10635693c5f8133d",
-      "bytes": 35166
+      "sha256": "c6cc41334e805927996b5d9ff291c8f144bc4845cec09183b67317708ac88ad2",
+      "bytes": 42304
     },
     {
       "path": "docs/process-flow/tradey-desk.workflow.html",
-      "sha256": "b7e9aa3d89f98576670b1f9449baca05a59aeab5ccb1775f3b82632d2cb57974",
-      "bytes": 822772
+      "sha256": "ffa8fe032d678cbd96eb9a9bc47da9fb398ca2b030a19a46c4d69f693f7ed08e",
+      "bytes": 840656
     },
     {
       "path": "docs/process-flow/tradey-desk-preview.svg",
-      "sha256": "0f50e313b9547a6051bec3a0075206ce067e9fcb3672655bac9232b960143833",
-      "bytes": 199895
+      "sha256": "bfdbe74d2daa819ec83ebaa8d0d27ae84715fadb329c31795b22921ec379bbfb",
+      "bytes": 213771
     },
     {
       "path": "docs/process-flow/tradey-desk-preview.png",
-      "sha256": "2ab8f9fc40757a633b6e5fb6003265828f2ba6a606d13af84b37a6d2e263ea3b",
-      "bytes": 1133051
+      "sha256": "e52921471b68602d62c1d54bf736eba25ee0d971bee726a0dbfae9cbba92ac31",
+      "bytes": 1351755
     },
     {
       "path": "docs/process-flow/SOURCE_EVIDENCE.json",
-      "sha256": "b65573bfe0faffc43def9b1c4b9645d01e8fb7abdea13aaae2ebe67944b4d61d",
-      "bytes": 35306
+      "sha256": "26021cfcc7775b62312ea814ee542db783db3368de3f5f2bff58c416e1c100cf",
+      "bytes": 47515
     }
   ],
   "boundaries": [
     "Documentation-only; source read from an isolated detached worktree at the pinned revision.",
-    "No runtime suite rerun, live research, model or broker calls, policy activation readback, scheduler mutation, deploy or push.",
+    "No runtime suite rerun, live research, model or broker calls, exit-engine or policy activation readback, scheduler mutation, commit, deploy or push.",
     "Historical tradey-desk.html is preserved, not the refreshed current workflow."
   ],
   "provenance_note": "Portable summary derived from real local Archify receipts; not an Archify delivery sidecar. Machine-specific receipts and captures are deliberately excluded."
