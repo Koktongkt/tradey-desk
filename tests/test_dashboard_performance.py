@@ -71,10 +71,18 @@ class BridgeOutcomeTests(unittest.TestCase):
         for v in reads:  # never ask for unlicensed recent SIP data
             self.assertLess(datetime.fromisoformat(v["end"]), datetime.now(timezone.utc) - timedelta(minutes=15))
         by_id = {r["candidate_id"]: r for r in out}
-        # Research-day bar is excluded: 1 session = the next completed close.
-        self.assertEqual(by_id["c1"]["prices"], {"1": 101.0, "3": 103.0})
-        self.assertEqual(by_id["c1"]["spy_prices"], {"1": 501.0, "3": 503.0})
-        self.assertEqual(by_id["c2"]["prices"], {"1": 52.0})
+        # Researched 10:00 ET: session 1 is that same day's close.
+        self.assertEqual(by_id["c1"]["prices"], {"1": 100.0, "3": 102.0})
+        self.assertEqual(by_id["c1"]["spy_prices"], {"1": 500.0, "3": 502.0})
+        self.assertEqual(by_id["c2"]["prices"], {"1": 51.0, "3": 53.0})
+
+    def test_research_after_the_close_starts_at_the_next_session(self):
+        days = ["2026-09-08", "2026-09-09"]
+        fake = FakeAlpaca({"AAA": [bar(d, 100 + i) for i, d in enumerate(days)],
+                           "SPY": [bar(d, 500 + i) for i, d in enumerate(days)]})
+        cand = [{"candidate_id": "late", "symbol": "AAA", "researched_at": "2026-09-08T20:30:00Z", "price": 100, "spy_price": 500}]
+        out = asyncio.run(bridge.operation(fake, "outcomes", {"candidates": cand}))
+        self.assertEqual(out[0]["prices"], {"1": 101.0})
 
     def test_benchmark_failure_raises_instead_of_publishing_nothing(self):
         fake = FakeAlpaca({"AAA": [bar("2026-09-09", 1)]}, errors={"SPY"})

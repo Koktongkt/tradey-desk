@@ -190,7 +190,7 @@ def completed_daily_bars(raw:Any,symbol:str,now:datetime)->list[tuple[str,float]
     for bar in symbol_bars(raw,symbol):
         stamp=_bar_time(bar);close=finite_number(bar.get("c") if bar.get("c") is not None else bar.get("close"),positive=True)
         if stamp is None or close is None:continue
-        day=stamp.astimezone(NY).date()
+        day=stamp.date() if stamp.tzinfo is None else stamp.astimezone(NY).date()
         if day>today.date() or (day==today.date() and not session_done):continue
         out[day.isoformat()]=close
     return sorted(out.items())
@@ -234,8 +234,9 @@ async def candidate_outcome_prices(a:Alpaca,candidates:list[Any])->list[dict[str
     for c,symbol,at in rows:
         closes=fetched.get(symbol)
         if not closes:continue
-        first=at.astimezone(NY).date().isoformat()
-        sb=[x for x in closes if x[0]>first];pb=dict(fetched["SPY"])
+        # Session h is the h-th regular close after research (same day if researched before 16:00 ET).
+        local=at.astimezone(NY);first=local.date().isoformat()
+        sb=[x for x in closes if x[0]>first or (x[0]==first and local.hour<16)];pb=dict(fetched["SPY"])
         prices={};spy_prices={}
         for h in (1,3,5,10,30):
             if len(sb)>=h and sb[h-1][0] in pb:prices[str(h)]=sb[h-1][1];spy_prices[str(h)]=pb[sb[h-1][0]]
