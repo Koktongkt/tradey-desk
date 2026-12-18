@@ -137,7 +137,7 @@ async def native_publish(args: dict | None, deadline: float, *, existing_id: str
     Connect only the explicitly selected server; sampling is forcibly disabled.
     """
     from hermes_cli.config import load_config
-    from tools.mcp_tool_discovery import _connect_server
+    from tools.mcp.manager import _connect_server  # Hermes 364f658 moved MCP discovery here
     cfg=dict(load_config().get('mcp_servers',{}).get('vercel',{}))
     from urllib.parse import urlsplit
     parsed=urlsplit(cfg.get('url',''))
@@ -171,8 +171,7 @@ def worker_main(control: bool=False) -> int:
     import logging
     logging.disable(logging.CRITICAL)
     try:
-        from tools.mcp_tool_loop import _ensure_mcp_loop, _run_on_mcp_loop
-        from tools.mcp_tool_lifecycle import shutdown_mcp_servers
+        from tools.mcp.runtime import _ensure_mcp_loop, _run_on_mcp_loop, shutdown_mcp_servers
         _ensure_mcp_loop()
         deadline=time.monotonic()+85
         try:

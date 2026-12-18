@@ -118,8 +118,8 @@ class NativeTests(unittest.TestCase):
             self.assertEqual(cfg['elicitation'],{'enabled':False})
             raise m.Rejected('config')  # No native session or approval/provider code runs.
         cfgmod=ModuleType('hermes_cli.config');cfgmod.load_config=lambda:{'mcp_servers':{'vercel':config,'other':{}}}
-        discovery=ModuleType('tools.mcp_tool_discovery');discovery._connect_server=connect
-        with patch.dict(sys.modules,{'hermes_cli.config':cfgmod,'tools.mcp_tool_discovery':discovery}):
+        discovery=ModuleType('tools.mcp.manager');discovery._connect_server=connect
+        with patch.dict(sys.modules,{'hermes_cli.config':cfgmod,'tools.mcp.manager':discovery}):
             with self.assertRaises(m.Rejected):
                 asyncio.run(m.native_publish(None,time.monotonic()+1))
         self.assertEqual(seen,['vercel'])
@@ -154,8 +154,8 @@ class NativeTests(unittest.TestCase):
             self.assertEqual(cfg['elicitation'],{'enabled':False})
             return server
         cfgmod=ModuleType('hermes_cli.config');cfgmod.load_config=lambda:{'mcp_servers':{'vercel':{'url':'https://mcp.vercel.com','auth':'oauth'}}}
-        discovery=ModuleType('tools.mcp_tool_discovery');discovery._connect_server=connect
-        with patch.dict(sys.modules,{'hermes_cli.config':cfgmod,'tools.mcp_tool_discovery':discovery}),patch('asyncio.sleep',new=AsyncMock()):
+        discovery=ModuleType('tools.mcp.manager');discovery._connect_server=connect
+        with patch.dict(sys.modules,{'hermes_cli.config':cfgmod,'tools.mcp.manager':discovery}),patch('asyncio.sleep',new=AsyncMock()):
             result=asyncio.run(m.native_publish({'teamId':m.TEAM,'requestBody':{'project':m.PROJECT,'target':'production','files':[]}},time.monotonic()+5))
         self.assertEqual([n for n,_ in calls],['list_projects','create_deployment','get_deployment','get_deployment','list_deployment_aliases'])
         self.assertEqual(result,{'id':'dpl_DqR9dnJK9zNf2oWNC8eMVKd2cvjm','projectId':m.PROJECT,'target':'production','readyState':'READY','alias':'tradey-desk-psi.vercel.app'})
@@ -165,6 +165,38 @@ class NativeTests(unittest.TestCase):
             receipt,=(root/'private/dashboard_deploy_diagnostics').glob('mcp-receipt-*.json')
             self.assertEqual(json.loads(receipt.read_text()),result)
             self.assertEqual(receipt.stat().st_mode & 0o777,0o600)
+
+    def test_worker_uses_relocated_hermes_mcp_runtime(self):
+        # Hermes 364f658 moved the MCP client into tools.mcp.{manager,runtime} and
+        # deleted tools.mcp_tool_loop/tools.mcp_tool_lifecycle; old paths must not be needed.
+        import contextlib
+        import io
+        import sys
+        from types import ModuleType, SimpleNamespace
+        from unittest.mock import AsyncMock
+        m=load();events=[]
+        async def call(name,args):
+            events.append(name)
+            return SimpleNamespace(model_dump=lambda **kw:{'structuredContent':{'projects':[{'id':m.PROJECT}]}})
+        schema={'inputSchema':{'properties':{'requestBody':{'properties':{'files':{'data':{},'encoding':{}}}}}}}
+        tools=[SimpleNamespace(name=n,model_dump=lambda **kw:schema) for n in ('list_projects','create_deployment','get_deployment','list_deployment_aliases')]
+        server=SimpleNamespace(_tools=tools,session=SimpleNamespace(call_tool=call),shutdown=AsyncMock())
+        async def connect(name,cfg):
+            events.append('connect:'+name);return server
+        cfgmod=ModuleType('hermes_cli.config');cfgmod.load_config=lambda:{'mcp_servers':{'vercel':{'url':'https://mcp.vercel.com','auth':'oauth'}}}
+        manager=ModuleType('tools.mcp.manager');manager._connect_server=connect
+        runtime=ModuleType('tools.mcp.runtime')
+        runtime._ensure_mcp_loop=lambda:events.append('loop')
+        runtime._run_on_mcp_loop=lambda coro,timeout:asyncio.run(coro)
+        runtime.shutdown_mcp_servers=lambda timeout:events.append('shutdown')
+        removed={name:None for name in ('tools.mcp_tool_loop','tools.mcp_tool_lifecycle','tools.mcp_tool_discovery')}
+        out=io.StringIO()
+        with patch.dict(sys.modules,{'hermes_cli.config':cfgmod,'tools.mcp.manager':manager,'tools.mcp.runtime':runtime,**removed}),contextlib.redirect_stdout(out):
+            rc=m.worker_main(control=True)
+        self.assertEqual(rc,0,out.getvalue())
+        self.assertEqual(json.loads(out.getvalue())['control'],'authenticated')
+        self.assertEqual(events,['loop','connect:vercel','list_projects','shutdown'])
+        server.shutdown.assert_awaited_once()
 
     def test_mcp_response_json_and_auth_are_sanitized(self):
         m=load()
