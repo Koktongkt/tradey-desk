@@ -503,11 +503,14 @@ class PortableCronEntrypointTests(unittest.TestCase):
         import os
         import shutil
         root = Path(__file__).resolve().parents[1]
-        entries = [(f"cron/{mode}.sh", "run_cycle.py", mode)
-                   for mode in ("premarket", "radar", "autotrader", "postclose", "dashboard")]
-        entries += [("cron/reconcile.sh", "managed_reconciliation.py", "--scheduled"),
-                    ("scripts/tradey_watchdog_mechanical.sh", "watchdog_cron.py", "mechanical"),
-                    ("scripts/tradey_watchdog_daily.sh", "watchdog_cron.py", "daily")]
+        # Scheduled wrappers run through cron_failure_relay.py (relay key first); the
+        # legacy unscheduled dashboard.sh calls its target directly.
+        entries = [(f"cron/{mode}.sh", "run_cycle.py", mode, mode)
+                   for mode in ("premarket", "radar", "autotrader", "postclose")]
+        entries += [("cron/dashboard.sh", "run_cycle.py", "dashboard", None),
+                    ("cron/reconcile.sh", "managed_reconciliation.py", "--scheduled", "reconcile"),
+                    ("scripts/tradey_watchdog_mechanical.sh", "watchdog_cron.py", "mechanical", "watchdog_mechanical"),
+                    ("scripts/tradey_watchdog_daily.sh", "watchdog_cron.py", "daily", "watchdog_daily")]
         with tempfile.TemporaryDirectory() as td:
             relocated = Path(td) / "project with spaces"
             fakebin = Path(td) / "bin"
@@ -517,7 +520,7 @@ class PortableCronEntrypointTests(unittest.TestCase):
             fake.chmod(0o755)
             env = {**os.environ, "PATH": str(fakebin) + os.pathsep + os.environ.get("PATH", ""),
                    "TRADEY_PYTHON": str(fake)}
-            for relative, target, mode in entries:
+            for relative, target, mode, relay_key in entries:
                 with self.subTest(wrapper=relative):
                     self.assertTrue((root / relative).is_file(), relative)
                     copied = relocated / relative
@@ -526,8 +529,9 @@ class PortableCronEntrypointTests(unittest.TestCase):
                     result = subprocess.run(["/bin/bash", str(copied), "--probe"], env=env,
                                             cwd=td, text=True, capture_output=True, timeout=5)
                     self.assertEqual(result.returncode, 0, result.stderr)
+                    prefix = [str(relocated / "cron_failure_relay.py"), relay_key] if relay_key else []
                     self.assertEqual(result.stdout.splitlines(),
-                                     [str(relocated / target), mode, "--probe"])
+                                     prefix + [str(relocated / target), mode, "--probe"])
 
     def test_explicit_bad_python_override_fails_without_fallback(self):
         import os

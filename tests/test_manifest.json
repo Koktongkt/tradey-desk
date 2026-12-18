@@ -9,6 +9,7 @@
    "test_broker_mcp_bridge",
    "test_broker_normalization",
    "test_cycle",
+   "test_cron_failure_relay",
    "test_concurrent_workflow",
    "test_durable_jsonl",
    "test_earnings_calendar",
