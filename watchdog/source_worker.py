@@ -5,7 +5,6 @@ SEC evidence is expressly filing metadata, NOT extracted financial metrics.
 Issuer RSS is machine-dated announcement text, NOT full article coverage.
 Date-only next earnings and absent previous-report proof remain explicit gaps.
 """
-import concurrent.futures
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
 import html
@@ -26,6 +25,12 @@ PROFILES = {
 }
 FORMS = {'8-K', '10-Q', '10-K', '6-K', '20-F', '8-K/A', '10-Q/A', '10-K/A', '6-K/A', '20-F/A'}
 MAX_BYTES = 2_000_000
+RESULTS_FORMS = {'8-K', '8-K/A'}
+# Exchange tickers incl. one class suffix (BRK.B / BRK-B); validated before any
+# network access so malformed or placeholder symbols never leave the host.
+SYMBOL = re.compile(r'[A-Z]{1,5}(?:[.-][A-Z]{1,2})?')
+SEC_TICKERS = 'https://www.sec.gov/files/company_tickers.json'
+_FETCHED = {}
 
 
 def timestamp(value):
@@ -67,16 +72,28 @@ def fetch(url, hosts):
         return body.decode('utf-8')
 
 
-def sec_records(payload, symbol, cik):
+def _results_filing(form, items):
+    return form in RESULTS_FORMS and '2.02' in [i.strip() for i in str(items or '').split(',')]
+
+
+def sec_records(payload, symbol, cik, results=None):
+    """SEC filing metadata rows. results=None: every monitored form;
+    False: excluding 8-K Item 2.02 results filings (they belong to the
+    earnings source); True: only those results filings."""
     if symbol not in payload.get('tickers', []):
         raise ValueError('source_symbol_binding_invalid')
     recent = payload['filings']['recent']
     keys = ('accessionNumber', 'form', 'acceptanceDateTime', 'primaryDocument', 'reportDate')
     if len({len(recent[k]) for k in keys}) != 1:
         raise ValueError('source_schema_invalid')
+    items = recent.get('items')
+    if results is not None and (not isinstance(items, list) or len(items) != len(recent['form'])):
+        raise ValueError('source_schema_invalid')
     rows = []
     for index, form in enumerate(recent['form']):
         if form not in FORMS:
+            continue
+        if results is not None and _results_filing(form, items[index]) != results:
             continue
         accession = recent['accessionNumber'][index]
         if not isinstance(accession, str) or not re.fullmatch(r'\d{10}-\d{2}-\d{6}', accession):
@@ -85,10 +102,13 @@ def sec_records(payload, symbol, cik):
         # A fragment binds the observed record to the canonical machine API.
         url = f'https://data.sec.gov/submissions/CIK{cik}.json#{accession}'
         fact = f'{symbol} SEC filing metadata: {form}, accession {accession}, accepted {accepted}, report period {recent["reportDate"][index]}. Financial contents not extracted.'
-        rows.append(dict(fingerprint='sec:' + accession, source='sec', url=url,
-                         fact=fact, kind='fundamental', primary=True, date_verified=True,
-                         published_at=accepted, event_at=accepted, metrics={}))
-    if not rows:
+        if results:
+            fact = (f'{symbol} SEC results filing: {form} Item 2.02 (results of operations), accession {accession}, '
+                    f'accepted {accepted}, report period {recent["reportDate"][index]}. Financial contents not extracted.')
+        rows.append(dict(fingerprint='sec:' + accession, source='earnings' if results else 'sec', url=url,
+                         fact=fact, kind='previous_earnings' if results else 'fundamental', primary=True,
+                         date_verified=True, published_at=accepted, event_at=accepted, metrics={}))
+    if not rows and not results:
         raise ValueError('source_dated_listing_missing')
     return rows
 
@@ -128,11 +148,39 @@ def rss_records(xml, symbol, host):
     return rows
 
 
+def sec_symbol(symbol):
+    if not isinstance(symbol, str) or not SYMBOL.fullmatch(symbol):
+        raise ValueError('source_profile_missing')
+    return symbol.replace('.', '-')
+
+
+def fetch_once(url, hosts):
+    # One worker process inspects one symbol: SEC and earnings share a listing.
+    if url not in _FETCHED:
+        _FETCHED[url] = fetch(url, hosts)
+    return _FETCHED[url]
+
+
+def cik_for(symbol):
+    """Hand profile first; otherwise SEC's machine-published ticker map."""
+    if symbol in PROFILES:
+        return PROFILES[symbol][0]
+    wanted = sec_symbol(symbol)
+    matches = {str(row['cik_str']).zfill(10) for row in json.loads(fetch_once(SEC_TICKERS, {'www.sec.gov'})).values()
+               if isinstance(row, dict) and row.get('ticker') == wanted}
+    if len(matches) != 1:
+        raise ValueError('source_profile_missing')
+    return matches.pop()
+
+
 def source_records(symbol, source):
-    cik, host = PROFILES[symbol]
-    if source == 'sec':
+    if source in ('sec', 'earnings'):
+        cik = cik_for(symbol)
         url = f'https://data.sec.gov/submissions/CIK{cik}.json'
-        return url, sec_records(json.loads(fetch(url, {'data.sec.gov'})), symbol, cik)
+        payload = json.loads(fetch_once(url, {'data.sec.gov'}))
+        return url, sec_records(payload, symbol if symbol in PROFILES else sec_symbol(symbol), cik,
+                                results=(source == 'earnings'))
+    host = PROFILES.get(symbol, (None, None))[1]
     if source == 'issuer' and host:
         url = f'https://{host}/rss/pressrelease.aspx'
         return url, rss_records(fetch(url, {host}), symbol, host)
@@ -144,57 +192,61 @@ def gap(error):
         code = 'source_fetch_http_' + str(error.code)
     elif isinstance(error, (TimeoutError, urllib.error.URLError)):
         code = 'source_fetch_timeout_or_unavailable'
-    elif isinstance(error, ValueError) and re.fullmatch(r'source_[a-z_]+', str(error)):
+    elif isinstance(error, ValueError) and re.fullmatch(r'(source|earnings)_[a-z_]+', str(error)):
         code = str(error)
     else:
         code = 'source_schema_invalid'
     return dict(status='gap', reason=code)
 
 
-def earnings_coverage(symbol):
-    # Existing research policy allows this deterministic machine field only as
-    # labeled secondary date-only evidence. It cannot satisfy timestamp proof.
-    url = f'https://stockanalysis.com/stocks/{symbol.lower()}/'
+def earnings_coverage(symbol, since, now):
+    """Proof of the latest report: the newest SEC 8-K Item 2.02 results filing
+    with its exact machine acceptance time. The next report date is not
+    required (user-approved standard); date-only pages are never consulted."""
     try:
-        text = fetch(url, {'stockanalysis.com'})
-        if re.search(r'earningsDate["\\]*\s*[:=]', text):
-            return dict(status='gap', reason='earnings_event_time_unknown',
-                        coverage_url=url, precision='date_only_or_unverified',
-                        previous_report_status='not_verified')
-        return dict(status='gap', reason='earnings_date_not_found', coverage_url=url,
-                    previous_report_status='not_verified')
+        listing, rows = source_records(symbol, 'earnings')
+        if any(r['published_at'] > now for r in rows):
+            raise ValueError('source_future_timestamp')
+        if not rows:
+            raise ValueError('earnings_report_filing_missing')
+        return dict(status='complete', checked_through=now, coverage_url=listing,
+                    urls=[r['url'] for r in rows if r['published_at'] >= since],
+                    previous_report_at=max(r['published_at'] for r in rows), next_report_status='not_required')
     except Exception as error:
         return gap(error)
 
 
 def discover(request):
+    _FETCHED.clear()
     symbol = request['symbol']
-    if symbol not in PROFILES:
+    try:
+        if symbol not in PROFILES:
+            sec_symbol(symbol)
+    except ValueError:
         return {'sources': {s: dict(status='gap', reason='source_profile_missing')
                             for s in ('sec', 'issuer', 'earnings')}}
     now = timestamp(request['now'])
     def inspect(source):
-        if source == 'earnings':
-            return earnings_coverage(symbol)
         try:
-            listing, rows = source_records(symbol, source)
             since = timestamp(request['since'][source])
+            if source == 'earnings':
+                return earnings_coverage(symbol, since, now)
+            listing, rows = source_records(symbol, source)
             if any(r['published_at'] > now for r in rows):
                 raise ValueError('source_future_timestamp')
             urls = [r['url'] for r in rows if r['published_at'] >= since]
             return dict(status='complete', checked_through=now, coverage_url=listing, urls=urls)
         except Exception as error:
             return gap(error)
-    # Fixed three workers, each bounded by process-wide 15s wall budget. No
-    # model, credential or memory access; threads do not outlive worker group.
-    with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:
-        sources = dict(zip(('sec', 'issuer', 'earnings'), pool.map(inspect, ('sec', 'issuer', 'earnings'))))
-    return dict(sources=sources)
+    # Sequential: SEC and earnings share one cached listing fetch; issuer is a
+    # separate host. Process-wide wall budget is enforced by the caller.
+    return dict(sources={source: inspect(source) for source in ('sec', 'issuer', 'earnings')})
 
 
 def retrieve(request):
+    _FETCHED.clear()
     symbol, source, url = request['symbol'], request['source'], request['url']
-    if symbol not in PROFILES or source not in ('sec', 'issuer'):
+    if source not in ('sec', 'issuer', 'earnings'):
         raise ValueError('source_profile_missing')
     _, rows = source_records(symbol, source)
     matched = [row for row in rows if row['url'] == url]

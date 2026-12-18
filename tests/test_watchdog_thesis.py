@@ -71,7 +71,7 @@ def baseline():
 
 
 def receipt(**updates):
-    result = dict(fingerprint='issuer:report:2026Q3', source='issuer', primary=True,
+    result = dict(fingerprint='issuer:report:2026Q3', source='sec', primary=True,
         url='https://issuer.example/report', published_at='2026-10-07T20:00:00Z',
         event_at='2026-10-07T20:00:00Z', retrieved_at='2026-10-08T00:00:00Z',
         date_verified=True, fact='Margin 4%', metrics={'margin': '4'}, kind='fundamental')
@@ -251,8 +251,8 @@ class MonitorTests(unittest.TestCase):
                 self.assertEqual(result['status'], 'coverage_incomplete')
                 self.assertEqual(result['coverage_status'], 'coverage_incomplete')
                 if stage == 'retrieve':
-                    self.assertEqual(result['source_state']['issuer'], saved['ABC']['issuer'])
-                    self.assertEqual(result['coverage']['issuer']['reason'], 'source_retrieval_failed')
+                    self.assertEqual(result['source_state']['sec'], saved['ABC']['sec'])
+                    self.assertEqual(result['coverage']['sec']['reason'], 'source_retrieval_failed')
                 else:
                     self.assertEqual(result['source_state'], saved['ABC'])
                     self.assertIn('adapter_invalid' if stage == 'discover' else 'classification_failed', result['reasons'])
@@ -269,7 +269,7 @@ class MonitorTests(unittest.TestCase):
                 'import json,sys; json.load(sys.stdin); print(' + repr(__import__('json').dumps(value)) + ')'])
         checked = '2026-10-08T00:00:00Z'
         discovery = discovery or {'sources': {source: dict(status='complete', checked_through=checked,
-            coverage_url='https://issuer.example/list', urls=['https://issuer.example/report'] if source == 'issuer' else [])
+            coverage_url='https://issuer.example/list', urls=['https://issuer.example/report'] if source == 'sec' else [])
             for source in ('sec', 'issuer', 'earnings')}}
         return dict(discover=command(discovery), retrieve=command(retrieved or {'receipt': receipt()}),
                     classify=command(output or {'classifications': [model_output()]}), now=checked)
@@ -301,9 +301,9 @@ class MonitorTests(unittest.TestCase):
                     adapters = self.adapters()
                     sources = {s: dict(status='complete', checked_through=adapters['now'],
                         coverage_url='https://issuer.example/list', urls=[]) for s in self.thesis.REQUIRED_SOURCES}
-                    sources['issuer']['urls'] = ['https://issuer.example/maintained', 'https://issuer.example/withdrawn']
+                    sources['sec']['urls'] = ['https://issuer.example/maintained', 'https://issuer.example/withdrawn']
                     if reverse:
-                        sources['issuer']['urls'].reverse()
+                        sources['sec']['urls'].reverse()
                     adapters['discover'] = self.adapters(discovery={'sources': sources})['discover']
                     worker = ('import json,sys; r=json.load(sys.stdin); row=' + repr(receipt()) +
                         '; row.update(url=r["url"], fact="x"*1000+r["url"].rsplit("/",1)[-1]); '
@@ -334,20 +334,20 @@ class MonitorTests(unittest.TestCase):
         self.assertTrue(hasattr(self.thesis, 'monitor_theses'), 'bounded monitor missing')
         result = self.monitor()[0]
         self.assertEqual(result['status'], 'potential_thesis_break')
-        self.assertEqual(result['source_state']['issuer']['cutoff'], '2026-10-08T00:00:00Z')
-        self.assertEqual(result['coverage']['issuer']['status'], 'complete')
+        self.assertEqual(result['source_state']['sec']['cutoff'], '2026-10-08T00:00:00Z')
+        self.assertEqual(result['coverage']['sec']['status'], 'complete')
         self.assertNotIn('body', str(result))
 
     def test_failed_source_preserves_cutoff(self):
         import time
         adapters = self.adapters()
         adapters['retrieve'] = self.thesis.JSONCommand(['/bin/false'])
-        state = {'ABC': {'issuer': {'cutoff': '2026-10-06T00:00:00Z'}}}
+        state = {'ABC': {'sec': {'cutoff': '2026-10-06T00:00:00Z'}}}
         saved = copy.deepcopy(state)
         result = self.thesis.monitor_theses(self.positions(), {'p1': baseline()}, state,
                                             adapters, time.monotonic() + 5)[0]
         self.assertEqual(result['status'], 'coverage_incomplete')
-        self.assertEqual(result['source_state']['issuer']['cutoff'], state['ABC']['issuer']['cutoff'])
+        self.assertEqual(result['source_state']['sec']['cutoff'], state['ABC']['sec']['cutoff'])
         self.assertEqual(state, saved)
 
     def test_unknown_stale_and_future_dates_are_gaps(self):
@@ -356,7 +356,7 @@ class MonitorTests(unittest.TestCase):
             with self.subTest(changes=changes):
                 result = self.monitor(adapters=self.adapters(retrieved={'receipt': receipt(**changes)}))[0]
                 self.assertEqual(result['status'], 'coverage_incomplete')
-                self.assertNotIn('cutoff', result['source_state'].get('issuer', {}))
+                self.assertNotIn('cutoff', result['source_state'].get('sec', {}))
 
     def test_repeated_symbol_preserves_position_baselines_and_filters_nonowners(self):
         positions = self.positions()
@@ -379,9 +379,9 @@ class MonitorTests(unittest.TestCase):
     def test_priority_is_critical_then_horizon_then_cutoff_then_symbol(self):
         positions = [dict(self.positions()[0], position_id=s, symbol=s,
             planned_exit_at='2026-10-09T00:00:00Z') for s in ('D', 'C', 'B', 'A')]
-        state = {'C': {'critical_unresolved': True}, 'B': {'issuer': {'cutoff': '2026-10-01T00:00:00Z'}},
-                 'A': {'issuer': {'cutoff': '2026-10-02T00:00:00Z'}},
-                 'D': {'issuer': {'cutoff': '2026-10-03T00:00:00Z'}}}
+        state = {'C': {'critical_unresolved': True}, 'B': {'sec': {'cutoff': '2026-10-01T00:00:00Z'}},
+                 'A': {'sec': {'cutoff': '2026-10-02T00:00:00Z'}},
+                 'D': {'sec': {'cutoff': '2026-10-03T00:00:00Z'}}}
         result = self.monitor(positions=positions, baselines={}, source_state=state)
         self.assertEqual([r['symbol'] for r in result], ['C', 'B', 'A', 'D'])
 
@@ -407,7 +407,7 @@ class MonitorTests(unittest.TestCase):
         clock, calls = [100.0], []
         sources = {s: dict(status='complete', checked_through='2026-10-08T00:00:00Z',
             coverage_url='https://issuer.example/list', urls=[]) for s in ('sec', 'issuer', 'earnings')}
-        sources['issuer']['urls'] = [f'https://issuer.example/{i}' for i in range(3)]
+        sources['sec']['urls'] = [f'https://issuer.example/{i}' for i in range(3)]
         def run(worker, request, deadline):
             calls.append(deadline)
             if 'source_priority' in request:
@@ -443,7 +443,7 @@ class MonitorTests(unittest.TestCase):
         clock = [100.0]
         adapters = self.adapters()
         sources = {s: dict(status='complete', checked_through='2026-10-08T00:00:00Z',
-            coverage_url='https://issuer.example/list', urls=['https://issuer.example/report'] if s == 'issuer' else [])
+            coverage_url='https://issuer.example/list', urls=['https://issuer.example/report'] if s == 'sec' else [])
             for s in ('sec', 'issuer', 'earnings')}
         def run(worker, request, deadline):
             clock[0] += 1
@@ -455,13 +455,13 @@ class MonitorTests(unittest.TestCase):
         with mock.patch.object(self.thesis.time, 'monotonic', side_effect=lambda: clock[0]), mock.patch.object(self.thesis.JSONCommand, 'run', run):
             result = self.monitor(adapters=adapters, deadline=112)[0]
         self.assertEqual(result['status'], 'potential_thesis_break')
-        self.assertEqual(result['source_state']['issuer']['cutoff'], '2026-10-08T00:00:00Z')
+        self.assertEqual(result['source_state']['sec']['cutoff'], '2026-10-08T00:00:00Z')
 
     def test_deadline_clips_and_three_url_cap(self):
         checked = '2026-10-08T00:00:00Z'
         sources = {s: dict(status='complete', checked_through=checked,
                            coverage_url='https://issuer.example/list', urls=[]) for s in ('sec', 'issuer', 'earnings')}
-        sources['issuer']['urls'] = [f'https://issuer.example/{i}' for i in range(4)]
+        sources['sec']['urls'] = [f'https://issuer.example/{i}' for i in range(4)]
         calls = []
         def run(worker, request, deadline):
             calls.append((request, deadline))
@@ -475,8 +475,8 @@ class MonitorTests(unittest.TestCase):
             result = self.monitor(adapters=adapters, deadline=112)[0]
         self.assertEqual(len([r for r, _ in calls if 'url' in r]), 3)
         self.assertTrue(all(d == 112 for _, d in calls))
-        self.assertEqual(result['coverage']['issuer']['reason'], 'url_budget_exhausted')
-        self.assertNotIn('cutoff', result['source_state'].get('issuer', {}))
+        self.assertEqual(result['coverage']['sec']['reason'], 'url_budget_exhausted')
+        self.assertNotIn('cutoff', result['source_state'].get('sec', {}))
 
     def test_twenty_name_cap_without_shared_deadline_expiry(self):
         positions = [dict(self.positions()[0], position_id=str(i), symbol=f'A{i:02}') for i in range(21)]
@@ -502,7 +502,7 @@ class MonitorTests(unittest.TestCase):
         import time
         adapters = self.adapters()
         adapters['discover'] = self.thesis.JSONCommand([sys.executable, '-I', '-c', 'import time; time.sleep(30)'])
-        state = {'ABC': {'issuer': {'cutoff': '2026-10-06T00:00:00Z'}}}
+        state = {'ABC': {'sec': {'cutoff': '2026-10-06T00:00:00Z'}}}
         start = time.monotonic()
         result = self.monitor(adapters=adapters, source_state=state, deadline=start + .15)[0]
         self.assertLess(time.monotonic() - start, 1)
@@ -515,7 +515,7 @@ class MonitorTests(unittest.TestCase):
             with self.subTest(evidence=evidence):
                 result = self.monitor(adapters=self.adapters(retrieved={'receipt': evidence}))[0]
                 self.assertEqual(result['status'], 'coverage_incomplete')
-                self.assertNotIn('cutoff', result['source_state'].get('issuer', {}))
+                self.assertNotIn('cutoff', result['source_state'].get('sec', {}))
 
     def test_previous_report_is_not_next_earnings(self):
         report = receipt(kind='next_earnings', event_at='2026-10-07T20:00:00Z')
@@ -592,12 +592,14 @@ class ConcreteSourceTests(unittest.TestCase):
         result = ProviderSession().commands()['discover'].run(request, time.monotonic() + 5)
         self.assertTrue(all(row['status'] == 'gap' for row in result['sources'].values()))
 
-    def test_date_only_earnings_is_gap_not_guessed_timestamp(self):
+    def test_date_only_earnings_pages_are_never_consulted(self):
+        # Earnings proof is the SEC results filing's exact acceptance time;
+        # a date-only page can neither satisfy nor be guessed into a timestamp.
         from watchdog.source_worker import earnings_coverage
-        with mock.patch('watchdog.source_worker.fetch', return_value='{"earningsDate":"Oct 29, 2026"}'):
-            row = earnings_coverage('BA')
+        with mock.patch('watchdog.source_worker.fetch', side_effect=ValueError('source_url_rejected')) as fetch:
+            row = earnings_coverage('BA', '2026-10-01T00:00:00+00:00', '2026-10-08T00:00:00+00:00')
         self.assertEqual(row['status'], 'gap')
-        self.assertEqual(row['reason'], 'earnings_event_time_unknown')
+        self.assertNotIn('stockanalysis.com', str(fetch.call_args_list))
         self.assertNotIn('checked_through', row)
 
 

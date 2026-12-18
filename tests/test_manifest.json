@@ -62,6 +62,7 @@
    "test_watchdog_lineage",
    "test_watchdog_mechanical",
    "test_watchdog_account_reconciliation",
+   "test_watchdog_sec_sources",
    "test_watchdog_accounting",
    "test_watchdog_benchmark",
    "test_watchdog_thesis",

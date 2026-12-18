@@ -116,7 +116,10 @@ class JSONCommand:
                             stream.close()
 
 
-REQUIRED_SOURCES = ('sec', 'issuer', 'earnings')
+# User-approved standard: SEC filings and the SEC results filing (earnings)
+# are required; issuer RSS is supplemental evidence where a profile exists.
+REQUIRED_SOURCES = ('sec', 'earnings')
+SOURCES = ('sec', 'issuer', 'earnings')
 
 
 def _priority(symbol, positions, state):
@@ -126,7 +129,7 @@ def _priority(symbol, positions, state):
         except (ValueError, TypeError):
             return missing
     horizon = min(timestamp(p.get('planned_exit_at'), float('inf')) for p in positions)
-    cutoffs = [timestamp(state.get(s, {}).get('cutoff'), float('-inf')) for s in REQUIRED_SOURCES
+    cutoffs = [timestamp(state.get(s, {}).get('cutoff'), float('-inf')) for s in SOURCES
                if state.get(s, {}).get('cutoff')]
     return (not (state.get('critical_unresolved') is True), horizon, min(cutoffs, default=float('-inf')), symbol)
 
@@ -179,7 +182,7 @@ def monitor_theses(positions: list[dict], baselines: dict, source_state: dict,
         name_deadline = min(shared, time.monotonic() + 60)
         previous = deepcopy(source_state.get(symbol, {}))
         state = deepcopy(previous)
-        coverage = {s: dict(status='coverage_incomplete', reason='not_checked') for s in REQUIRED_SOURCES}
+        coverage = {s: dict(status='coverage_incomplete', reason='not_checked') for s in SOURCES}
         receipts, reasons, through = [], [], {}
         try:
             now = aware_timestamp(adapters['now'])
@@ -188,23 +191,23 @@ def monitor_theses(positions: list[dict], baselines: dict, source_state: dict,
             if not all(type(adapters.get(key)) is JSONCommand for key in ('discover', 'retrieve', 'classify')):
                 raise AdapterFailure('adapter_contract_invalid')
             since = {}
-            for source in REQUIRED_SOURCES:
+            for source in SOURCES:
                 cutoff = previous.get(source, {}).get('cutoff')
                 since[source] = ((aware_timestamp(cutoff) if cutoff else now) - timedelta(hours=48)).isoformat()
             found = adapters['discover'].run(dict(symbol=symbol, since=since,
-                source_priority=list(REQUIRED_SOURCES), now=adapters['now']), min(name_deadline, time.monotonic() + 15))
+                source_priority=list(SOURCES), now=adapters['now']), min(name_deadline, time.monotonic() + 15))
             if not isinstance(found, dict) or set(found) != {'sources'} or not isinstance(found['sources'], dict):
                 raise AdapterFailure('discovery_invalid')
             response_now = now + timedelta(seconds=time.monotonic() - started)
             targets = []
-            for source in REQUIRED_SOURCES:
+            for source in SOURCES:
                 row = found['sources'].get(source, {})
                 safe_gaps = {'source_profile_missing', 'source_url_rejected', 'source_fact_size_limit',
                     'source_dated_listing_missing', 'source_schema_invalid', 'source_size_limit',
                     'source_future_timestamp', 'source_freshness_unknown', 'source_identity_invalid',
                     'source_identity_or_date_missing', 'source_symbol_binding_invalid',
                     'source_fetch_timeout_or_unavailable', 'earnings_event_time_unknown',
-                    'earnings_date_not_found', 'source_fetch_http_403', 'source_fetch_http_404',
+                    'earnings_date_not_found', 'earnings_report_filing_missing', 'source_fetch_http_403', 'source_fetch_http_404',
                     'source_fetch_http_429', 'source_fetch_http_500', 'source_fetch_http_503'}
                 if isinstance(row, dict) and row.get('status') == 'gap' and row.get('reason') in safe_gaps:
                     coverage[source] = dict(status='coverage_incomplete', reason=row['reason'])
@@ -229,6 +232,8 @@ def monitor_theses(positions: list[dict], baselines: dict, source_state: dict,
                     coverage[source] = dict(status='coverage_incomplete', reason='source_coverage_invalid')
             # Primary event sources before trusted upcoming earnings. Never
             # silently advance a source whose document list was truncated.
+            # Required sources claim the per-name URL budget before supplemental ones.
+            targets.sort(key=lambda target: target[0] not in REQUIRED_SOURCES)
             if len(targets) > 3:
                 for source, _ in targets[3:]:
                     coverage[source] = dict(status='coverage_incomplete', reason='url_budget_exhausted')
@@ -291,7 +296,7 @@ def monitor_theses(positions: list[dict], baselines: dict, source_state: dict,
                 outputs = batch['classifications']
             except (AdapterFailure, ValueError, KeyError, TypeError):
                 reasons.append('classification_failed')
-        complete = not reasons and all(v['status'] == 'complete' for v in coverage.values())
+        complete = not reasons and all(coverage[s]['status'] == 'complete' for s in REQUIRED_SOURCES)
         classified_rows = []
         for position, baseline, classified, slot in prepared:
             if slot is not None and outputs is not None:
@@ -301,7 +306,7 @@ def monitor_theses(positions: list[dict], baselines: dict, source_state: dict,
         # sources may advance independently of another source's retrieval gap.
         valid_classification = all(c['status'] != 'coverage_incomplete' for _, _, c in classified_rows)
         if valid_classification and not reasons:
-            for source in REQUIRED_SOURCES:
+            for source in SOURCES:
                 if coverage[source]['status'] == 'complete':
                     state[source] = dict(cutoff=through[source])
         for position, baseline, classified in classified_rows:
