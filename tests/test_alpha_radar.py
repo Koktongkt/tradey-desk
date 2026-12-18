@@ -171,11 +171,12 @@ class AlphaRadarTests(unittest.TestCase):
         cfg = json.loads((alpha_radar.ROOT / 'autonomy_config.json').read_text())
         self.assertEqual(cfg.get('radar_model'), {'provider':'openai-codex','model':'gpt-6.2-sol'})
         self.assertEqual(alpha_radar.load_configured_default_model(), ('openai-codex','gpt-6.2-sol'))
-        self.assertEqual(cfg['research_model'], {'provider':'nous','model':'deepseek/deepseek-v4.1-flash',
-                                                'checkpoint':'DeepSeek-V4.1-Flash'})
+        self.assertEqual(cfg['research_model'], {'provider':'nous','model':'deepseek/deepseek-v4.1-flash-1214',
+                                                'checkpoint':'DeepSeek-V4.1-Flash-1214'})
         self.assertEqual(cfg['review_model'], {'provider':'nous','model':'z-ai/glm-5.3-flash',
                                               'checkpoint':'GLM-5.3-Flash'})
-        self.assertEqual(cfg['orchestrator_model'], {'provider':'openai-codex','model':'gpt-5.6-sol'})
+        # No code ever read orchestrator_model; it was removed, not repointed.
+        self.assertNotIn('orchestrator_model', cfg)
 
     def test_configured_default_model_is_cached_once_per_radar_process(self):
         alpha_radar.configured_default_model.cache_clear()

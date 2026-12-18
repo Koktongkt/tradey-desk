@@ -1083,7 +1083,7 @@ class TradeySafetyTests(unittest.TestCase):
         self.assertEqual(cfg["min_approval_confidence"], 0.55)
         self.assertEqual(
             cfg["research_model"],
-            {"provider": "nous", "model": "deepseek/deepseek-v4.1-flash", "checkpoint": "DeepSeek-V4.1-Flash"},
+            {"provider": "nous", "model": "deepseek/deepseek-v4.1-flash-1214", "checkpoint": "DeepSeek-V4.1-Flash-1214"},
         )
         self.assertEqual(
             cfg["review_model"],

@@ -2,7 +2,10 @@
 import copy
 import importlib
 import importlib.util
+import json
+import tempfile
 import unittest
+from pathlib import Path
 from unittest import mock
 
 
@@ -604,6 +607,52 @@ class ConcreteSourceTests(unittest.TestCase):
 
 
 class ProviderGatewayTests(unittest.TestCase):
+    def write_config(self, directory, value):
+        path = Path(directory) / 'autonomy_config.json'
+        path.write_text(value if isinstance(value, str) else json.dumps(value))
+        return Path(directory)
+
+    def test_gateway_model_is_the_research_radar_model(self):
+        from watchdog.provider_gateway import configured_model, ROOT
+        config = json.loads((ROOT / 'autonomy_config.json').read_text())
+        self.assertEqual(configured_model(), config['radar_model']['model'])
+        with tempfile.TemporaryDirectory() as directory:
+            root = self.write_config(directory, {'radar_model': {'provider': 'openai-codex', 'model': 'gpt-9-test'}})
+            self.assertEqual(configured_model(root), 'gpt-9-test')
+
+    def test_gateway_model_pin_fails_closed(self):
+        from watchdog.provider_gateway import configured_model
+        invalid = ['not-json', '[]', {}, {'radar_model': None},
+                   {'radar_model': {'provider': 'openai-codex'}},
+                   {'radar_model': {'provider': 'openai-codex', 'model': 'x y'}},
+                   {'radar_model': {'provider': 'openai-codex', 'model': 'm', 'extra': 1}},
+                   # The gateway speaks only the Codex Responses API.
+                   {'radar_model': {'provider': 'nous', 'model': 'deepseek/deepseek-v4.1-flash'}}]
+        for value in invalid:
+            with self.subTest(value=value), tempfile.TemporaryDirectory() as directory:
+                with self.assertRaisesRegex(ValueError, 'gateway_model_configuration_unavailable'):
+                    configured_model(self.write_config(directory, value))
+        with tempfile.TemporaryDirectory() as directory, \
+                self.assertRaisesRegex(ValueError, 'gateway_model_configuration_unavailable'):
+            configured_model(Path(directory))
+
+    def test_classify_sends_the_supplied_model(self):
+        from watchdog.provider_gateway import classify
+        from types import SimpleNamespace
+        seen = {}
+        class Stream:
+            def __enter__(self):
+                return iter([SimpleNamespace(type='response.output_text.delta', delta='{"classifications":[{"events":[]}]}')])
+            def __exit__(self, *args):
+                pass
+        def create(**kwargs):
+            seen.update(kwargs)
+            return Stream()
+        client = SimpleNamespace(responses=SimpleNamespace(create=create))
+        request = {'classifications': [dict(tools=[], memory=False, max_turns=1, safe_mode=True, system='', schema={}, baseline={}, evidence=[])]}
+        classify(client, request, 'gpt-9-test')
+        self.assertEqual(seen['model'], 'gpt-9-test')
+
     def test_duplicate_model_keys_rejected_before_gateway_normalization(self):
         from watchdog.provider_gateway import classify
         from types import SimpleNamespace
@@ -617,7 +666,7 @@ class ProviderGatewayTests(unittest.TestCase):
         for wire in ('{"classifications":[],"classifications":[{"events":[]}]}',
                      '{"classifications":[{"events":[],"events":[]}]}'):
             with self.subTest(wire=wire), self.assertRaises(ValueError):
-                classify(client, request)
+                classify(client, request, 'gpt-6.2-sol')
 
     def test_full_bounded_receipt_fact_reaches_model_without_hidden_tail_loss(self):
         from watchdog.thesis import classify_events

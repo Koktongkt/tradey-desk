@@ -152,11 +152,12 @@ a missing identity, extra identity keys or invalid provider/model tokens fail
 closed with `research_model_configuration_unavailable` before model launch.
 
 This key does not change `research_model` (the independent DeepSeek reviewer),
-`review_model` (the independent GLM reviewer), `orchestrator_model`, broker
+`review_model` (the independent GLM reviewer), broker
 transport, trading policy, or Hermes configuration. Non-reasoning collection,
 extraction, URL/date acquisition and market-data workers still use their
 existing provider/runtime configuration; this pin does not select their search
-or extraction service. Watchdog/reviewer processes are outside its scope.
+or extraction service. Reviewer processes are outside its scope; the watchdog
+thesis gateway reads this same `radar_model` pin (openai-codex only, fail closed).
 Offline command tests do not prove live authentication, model availability or
 focused-search receipt/handoff success.
 

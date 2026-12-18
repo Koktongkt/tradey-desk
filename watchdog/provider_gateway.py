@@ -30,6 +30,27 @@ POLICY = ('Classify each supplied versioned stock thesis using only its supplied
           'filing metadata is not financial contents. No tools are available.')
 MAX_REQUEST = 65536
 MAX_RESPONSE = 131072
+ROOT = Path(__file__).resolve().parents[1]
+TOKEN = r'[A-Za-z0-9][A-Za-z0-9._:/-]{0,200}'
+
+
+def configured_model(root=ROOT):
+    """Tradey's research radar_model; the gateway speaks only Codex Responses.
+
+    Same strict shape as the research pin: missing/unreadable config, extra
+    keys, invalid tokens or a non-openai-codex provider fail closed.
+    """
+    import re
+    try:
+        config = json.loads((Path(root) / 'autonomy_config.json').read_text())
+    except (OSError, ValueError):
+        raise ValueError('gateway_model_configuration_unavailable') from None
+    identity = config.get('radar_model') if isinstance(config, dict) else None
+    if (not isinstance(identity, dict) or set(identity) != {'provider', 'model'}
+            or identity['provider'] != 'openai-codex'
+            or not isinstance(identity['model'], str) or not re.fullmatch(TOKEN, identity['model'])):
+        raise ValueError('gateway_model_configuration_unavailable')
+    return identity['model']
 
 
 def provider_payload(request, model):
@@ -52,7 +73,7 @@ def provider_payload(request, model):
                 reasoning={'effort': 'low'})
 
 
-def provider_client():
+def provider_client(model):
     # Installed Hermes runtime is managed by the platform; no settings changed.
     from runtime_paths import hermes_runtime
     source = hermes_runtime()[1]
@@ -62,7 +83,7 @@ def provider_client():
         import hermes_bootstrap
     from hermes_cli.runtime_provider import resolve_runtime_provider
     from openai import OpenAI
-    runtime = resolve_runtime_provider(requested='openai-codex', target_model='gpt-6.1-sol')
+    runtime = resolve_runtime_provider(requested='openai-codex', target_model=model)
     if runtime['provider'] != 'openai-codex' or runtime['api_mode'] != 'codex_responses':
         raise ValueError('gateway_provider_unavailable')
     # Custom headers are optional; no source string can control these values.
@@ -76,8 +97,8 @@ def strict_json(body):
                         nonfinite='gateway_nonfinite_json', depth='gateway_json_depth')
 
 
-def classify(client, request):
-    wire = provider_payload(request, 'gpt-6.1-sol')
+def classify(client, request, model):
+    wire = provider_payload(request, model)
     chunks, size = [], 0
     started = time.monotonic()
     with client.responses.create(**wire) as stream:
@@ -103,7 +124,8 @@ def serve(path):
     path = Path(path)
     if path.parent.stat().st_mode & 0o077:
         raise ValueError('gateway_socket_permissions')
-    client = provider_client()
+    model = configured_model()
+    client = provider_client(model)
     with socket.socket(socket.AF_UNIX) as server:
         server.bind(str(path))
         os.chmod(path, 0o600)
@@ -126,7 +148,7 @@ def serve(path):
                         body.extend(chunk)
                         if len(body) > MAX_REQUEST:
                             raise ValueError('gateway_request_limit')
-                    result = classify(client, strict_json(body))
+                    result = classify(client, strict_json(body), model)
                     encoded = json.dumps(result, allow_nan=False).encode()
                     if len(encoded) > MAX_RESPONSE:
                         raise ValueError('gateway_output_limit')

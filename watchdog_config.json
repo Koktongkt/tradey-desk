@@ -15,7 +15,7 @@
   "source_overlap_hours": 48,
   "source_priority": ["sec", "issuer", "earnings"],
   "model_policy": {
-    "configuration_source": "existing_research_provider_model",
+    "configuration_source": "autonomy_config.radar_model",
     "safe_mode": true,
     "tools": [],
     "memory": false,
