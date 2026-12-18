@@ -5,11 +5,40 @@ Only exact broker activity IDs are execution events; their time coverage is the
 broker adapter's requested interval, not proof of lifetime accounting coverage.
 """
 from decimal import Decimal
+from zoneinfo import ZoneInfo
 
 from .types import BrokerSnapshot, LineageResult, OperationalSnapshot, aware_timestamp, money
 
 IDENTITY_FIELDS = ('candidate_id', 'dossier_hash', 'proposal_hash', 'evidence_id', 'client_order_id')
 ZERO = Decimal(0)
+
+
+TOKEN_FIELDS = ('broker_order_id', 'client_order_id', 'exit_client_order_id', 'parent_client_order_id')
+NEW_YORK = ZoneInfo('America/New_York')
+
+
+def _legacy_entry_owner(row, positions):
+    """Position id of the single verified position whose entry this tokenless
+    filled BUY row records: same symbol, identical total bought quantity, and
+    logged at/after the last buy fill on that fill's New York session date."""
+    try:
+        if row.get('action') != 'BUY' or row.get('status') != 'filled' or not row.get('symbol'):
+            return None
+        when, quantity = aware_timestamp(row['timestamp']), money(row['quantity'])
+        matches = []
+        for position in positions:
+            buys = [f for f in position.get('fills', []) if f.get('side') == 'buy']
+            if position.get('symbol') != row['symbol'] or position.get('ownership') != 'verified' or not buys:
+                continue
+            last = max(aware_timestamp(f['timestamp']) for f in buys)
+            if (sum((money(f['quantity']) for f in buys), Decimal(0)) == quantity and when >= last
+                    and when.astimezone(NEW_YORK).date() == last.astimezone(NEW_YORK).date()
+                    and all(field not in row or row[field] == position.get(field)
+                            for field in ('candidate_id', 'dossier_hash', 'proposal_hash'))):
+                matches.append(position['position_id'])
+        return matches[0] if len(matches) == 1 else None
+    except (KeyError, ValueError, TypeError):
+        return None
 
 
 def build_lineage(op: OperationalSnapshot, broker: BrokerSnapshot) -> LineageResult:
@@ -259,7 +288,14 @@ def build_lineage(op: OperationalSnapshot, broker: BrokerSnapshot) -> LineageRes
 
     observations, duplicates, unattributed = {}, 0, 0
     positions_by_ref = {p['position_id']: p for p in positions}
+    legacy_claims = {}
     for row in streams.get('trade_journal.jsonl', []):
+        if not any(field in row for field in TOKEN_FIELDS):
+            # Pre-order-id entry rows carry no tokens to corroborate. Attribute
+            # only a unique exact match; contested or unmatched rows stay gaps.
+            owner = _legacy_entry_owner(row, positions)
+            legacy_claims.setdefault(owner, []).append(row)
+            continue
         # Every explicit order token must resolve, and execution tokens must
         # name the SAME order. The parent is contextual, not an exit alias.
         supplied_orders = [index.get(row[field]) for field, index in (
@@ -289,6 +325,9 @@ def build_lineage(op: OperationalSnapshot, broker: BrokerSnapshot) -> LineageRes
                 if observations[observation_key] != notional:
                     reasons.append('fill_observation_conflict')
             observations[observation_key] = notional
+    for owner, rows in legacy_claims.items():
+        if owner is None or len(rows) != 1:
+            unattributed += len(rows)
     if unattributed:
         reasons.append('journal_lineage_unknown')
 

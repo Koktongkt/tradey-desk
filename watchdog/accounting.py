@@ -35,6 +35,85 @@ def inception_baseline(broker_baseline) -> dict | None:
                 opening_positions=[], adjustments=[], provenance=BROKER_BASELINE + ':captured_at')
 
 
+SLEEVE = '__sleeve__'
+CENT = Decimal('0.01')
+RECONCILED = 'whole_account_cash_and_position_reconciliation'
+FUNDING_TYPES = frozenset({'CSD', 'CSW', 'JNLC'})
+FEE_TYPES = frozenset({'FEE', 'CFEE', 'DIVFEE'})
+DISTRIBUTION_TYPES = frozenset({'DIV', 'DIVCGL', 'DIVCGS', 'DIVROC', 'DIVTXEX'})
+
+
+def _whole_account_reconciled(broker: BrokerSnapshot, start, end) -> bool:
+    """True only when the inception sleeve is provably the entire account.
+
+    Two independent broker endpoints must agree exactly: account cash equals
+    pre-inception funding of exactly CAPITAL plus every activity, and replayed
+    per-symbol fills equal broker positions. Any other activity type (including
+    corporate actions) or any unproven field fails closed.
+    """
+    try:
+        if (not broker.complete or any(broker.coverage.get(k) != 'complete' for k in ('activities', 'account', 'positions'))
+                or not _interval(broker, start, end) or not _proven(broker.account, ('cash',))):
+            return False
+        cash, funding, replayed = ZERO, ZERO, {}
+        for activity in broker.activities:
+            kind = activity.get('activity_type')
+            if kind == 'FILL':
+                if not _proven(activity, ('symbol', 'side', 'qty', 'price')) or activity['side'] not in {'buy', 'sell'}:
+                    return False
+                quantity = money(activity['qty']) * (1 if activity['side'] == 'buy' else -1)
+                cash -= quantity * money(activity['price'])
+                replayed[activity['symbol']] = replayed.get(activity['symbol'], ZERO) + quantity
+            elif kind in FUNDING_TYPES:
+                if not _proven(activity, ('net_amount',)) or aware_timestamp(activity['created_at']) > start:
+                    return False
+                funding += money(activity['net_amount'])
+                cash += money(activity['net_amount'])
+            elif kind in FEE_TYPES or kind in DISTRIBUTION_TYPES:
+                if not _proven(activity, ('net_amount',)):
+                    return False
+                cash += money(activity['net_amount'])
+            else:
+                return False
+        held = {}
+        for position in broker.positions:
+            if position['symbol'] in held:
+                return False
+            held[position['symbol']] = money(position['qty'])
+        return (funding == CAPITAL and cash == money(broker.account['cash'])
+                and {s: q for s, q in replayed.items() if q} == {s: q for s, q in held.items() if q})
+    except (KeyError, ValueError, TypeError, AttributeError):
+        return False
+
+
+def _first_buy(position):
+    return min((aware_timestamp(f['timestamp']) for f in position.get('fills', []) if f.get('side') == 'buy'), default=None)
+
+
+def _derived_adjustments(lineage: LineageResult, broker: BrokerSnapshot, supplied_ids) -> list[dict]:
+    """Reconciled-account allocations: untickered fees to the sleeve, dividends
+    to the single verified position in that symbol bought before the pay date."""
+    derived = []
+    for activity in broker.activities:
+        kind, identity = activity.get('activity_type'), activity.get('id')
+        if identity in supplied_ids or not isinstance(activity.get('date'), str):
+            continue
+        base = dict(activity_id=identity, timestamp=activity['date'] + 'T00:00:00+00:00', provenance=RECONCILED)
+        try:
+            if kind in FEE_TYPES and not activity.get('symbol'):
+                derived.append(dict(base, position_id=SLEEVE, kind='fee', amount=activity['net_amount']))
+            elif kind in DISTRIBUTION_TYPES and activity.get('symbol'):
+                owners = [p for p in lineage.positions if p.get('symbol') == activity['symbol']]
+                first = _first_buy(owners[0]) if len(owners) == 1 else None
+                if (len(owners) == 1 and owners[0].get('ownership') == 'verified' and first is not None
+                        and first.date().isoformat() < activity['date']):
+                    derived.append(dict(base, position_id=owners[0]['position_id'], kind='distribution',
+                                        amount=activity['net_amount']))
+        except (KeyError, ValueError, TypeError):
+            continue
+    return derived
+
+
 def load_inception_baseline(root) -> dict | None:
     try:
         return inception_baseline(json.loads((Path(root) / BROKER_BASELINE).read_text()))
@@ -111,6 +190,16 @@ def account_strategy(lineage: LineageResult, broker: BrokerSnapshot, baseline: d
     except (KeyError, ValueError, TypeError):
         reasons.append('baseline_invalid')
         start, end = None, None
+    whole_account = bool(start) and baseline.get('mode') == 'inception' and _whole_account_reconciled(broker, start, end)
+    if whole_account:
+        # Supplied history inventory and allocations take precedence; derived
+        # evidence covers exactly inception..this broker snapshot.
+        baseline = dict(baseline)
+        baseline.setdefault('coverage', {key: dict(start=baseline['at'], end=broker.captured_at, provenance=RECONCILED)
+                                         for key in ('executions', 'fees', 'distribution', 'corporate_actions')})
+        supplied = list(baseline.get('adjustments', []))
+        baseline['adjustments'] = supplied + _derived_adjustments(
+            lineage, broker, {a.get('activity_id') for a in supplied if isinstance(a, dict)})
     for key in ('executions', 'fees', 'distribution', 'corporate_actions'):
         if not start or not _covers(baseline.get('coverage', {}).get(key, {}), start, end):
             reasons.append(key + '_coverage_unknown')
@@ -147,13 +236,14 @@ def account_strategy(lineage: LineageResult, broker: BrokerSnapshot, baseline: d
             identity = adjustment['activity_id']
             owner = adjustment['position_id']
             when = aware_timestamp(adjustment['timestamp'])
-            if (identity in adjusted_ids or owner not in owners or not adjustment.get('provenance')
+            sleeve = owner == SLEEVE and whole_account and adjustment.get('kind') == 'fee'
+            if (identity in adjusted_ids or (owner not in owners and not sleeve) or not adjustment.get('provenance')
                     or not start or not end or not start < when <= end):
                 raise ValueError('adjustment_invalid')
             matches = [a for a in broker.activities if a.get('id') == identity]
             activity = matches[0] if len(matches) == 1 else {}
-            if (not _proven(activity, ('id', 'symbol', 'date'))
-                    or activity.get('symbol') != owners[owner]['symbol']
+            if (not _proven(activity, ('id', 'date') if sleeve else ('id', 'symbol', 'date'))
+                    or activity.get('symbol') != (None if sleeve else owners[owner]['symbol'])
                     or activity.get('date') != when.date().isoformat()):
                 raise ValueError('adjustment_invalid')
             kind = adjustment['kind']
@@ -170,7 +260,13 @@ def account_strategy(lineage: LineageResult, broker: BrokerSnapshot, baseline: d
             else:
                 raise ValueError('adjustment_unsupported')
             adjusted_ids.add(identity)
-            adjustments.setdefault(owner, []).append(adjustment)
+            if sleeve:
+                # Untickered fee of a reconciled whole-account sleeve: a sleeve
+                # cost on shared virtual cash, never attributed to one idea.
+                cash_moves.append((when, amount, identity))
+                costs -= amount
+            else:
+                adjustments.setdefault(owner, []).append(adjustment)
         except (KeyError, ValueError, TypeError):
             reasons.append('adjustment_evidence_unknown')
     managed_symbols = {p['symbol'] for p in lineage.positions}
@@ -330,7 +426,11 @@ def account_strategy(lineage: LineageResult, broker: BrokerSnapshot, baseline: d
                             precision = baseline.get('average_price_precision', {}).get(observation['broker_order_id'], {})
                             reconciled = _rounded_average_matches(notional, qty, money(source['filled_avg_price']), precision)
                             if reconciled is None:
-                                reasons.append('execution_precision_unknown')
+                                # User-approved: settlement is in cents, so a
+                                # sub-cent order-average gap is rounding only
+                                # when shares match and the account reconciles.
+                                if not (whole_account and abs(notional - money(observation['cumulative_notional'])) < CENT):
+                                    reasons.append('execution_precision_unknown')
                             elif not reconciled:
                                 errors.append('execution_totals_discrepancy')
                 except (KeyError, ValueError, TypeError):
