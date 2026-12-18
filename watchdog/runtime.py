@@ -12,6 +12,7 @@ import subprocess
 import sys
 import time
 
+from .accounting import load_inception_baseline
 from .operational import read_operational
 from .types import BrokerSnapshot, aware_timestamp
 
@@ -51,9 +52,10 @@ class BrokerFailure(ValueError):
 
 
 def configured_broker(root, now, *, deadline=None, clock=time.monotonic, sleep=time.sleep):
-    """Read exact durable references, then collect a bounded 90-day snapshot.
+    """Read exact durable references, then collect a bounded activity snapshot.
 
-    The requested interval is not a lifetime accounting baseline. Missing
+    The sweep covers the last 90 days, widened to start before the strategy
+    inception baseline when one is proven. It is still not lifetime evidence. Missing
     history remains unknown in the accounting layer. Never truncate references.
     """
     started = clock()
@@ -98,7 +100,13 @@ def configured_broker(root, now, *, deadline=None, clock=time.monotonic, sleep=t
     if len(refs) > 500 or any(len(ref) > 128 for ref in refs):
         raise BrokerFailure('broker_references_invalid', stage='references', attempts=attempts,
             wait_seconds=wait, elapsed_seconds=clock() - started)
-    payload = dict(refs=refs, start=(now - timedelta(days=90)).isoformat(),
+    start = now - timedelta(days=90)
+    inception = load_inception_baseline(root)
+    if inception:
+        # Accounting replays every fill since inception; the activity sweep
+        # must strictly enclose the baseline or every early fill is unproven.
+        start = min(start, aware_timestamp(inception['at']) - timedelta(days=1))
+    payload = dict(refs=refs, start=start.isoformat(),
                    end=(now + timedelta(days=1)).isoformat())
     worker_started = clock()
     stage, worker_exit = 'worker_deadline', None

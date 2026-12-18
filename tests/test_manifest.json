@@ -107,6 +107,7 @@
    "test_watchdog_forward_lineage",
    "test_watchdog_notifications",
    "test_watchdog_reports",
+   "test_watchdog_strategy_baseline",
    "test_watchdog_workflow"
   ],
   "full_only": [

@@ -376,10 +376,13 @@ def _run_locked(mode, root, output_root, adapters, now, budget, before, smoke, c
         budget.check('active')
         prior = [dict(strategy=row.get('strategy'), account=row.get('account'))
                  for row in read_portfolio_history(db)]
-        from .accounting import account_overview, account_strategy
-        strategy_baseline = (prior[-1].get('strategy') or {}).get('strategy_baseline') if prior else None
-        baseline_input = strategy_baseline if isinstance(strategy_baseline, dict) else {}
-        portfolio['strategy'] = account_strategy(lineage, broker, baseline_input, prior)
+        from .accounting import account_overview, account_strategy, load_inception_baseline
+        # Derived each run from the immutable start inventory and persisted as
+        # a versioned accounting input (the store rejects a silent rewrite).
+        strategy_baseline = load_inception_baseline(root)
+        portfolio['strategy'] = account_strategy(lineage, broker, strategy_baseline or {}, prior)
+        if strategy_baseline:
+            portfolio['strategy_baseline'] = strategy_baseline
         portfolio['account'] = account_overview(broker, prior)
         benchmark_adapter = adapters.get('benchmark')
         if callable(benchmark_adapter):

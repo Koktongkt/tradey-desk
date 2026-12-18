@@ -3,13 +3,43 @@
 Evidence dictionaries are private trusted-adapter inputs, not model assertions.
 Completeness flags describe a requested sweep, not lifetime accounting coverage.
 """
+import json
 from decimal import Decimal
+from pathlib import Path
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from datetime import date
 from .types import BrokerSnapshot, LineageResult, aware_timestamp, money
 
 ZERO = Decimal(0)
 CAPITAL = Decimal(10000)
+BROKER_BASELINE = 'private/broker_baseline.json'
+
+
+def inception_baseline(broker_baseline) -> dict | None:
+    """Inception strategy baseline from the desk's start inventory, or None.
+
+    Only a paper account captured with zero preexisting symbols proves the
+    $10,000 sleeve started flat with no opening positions. Anything else is
+    left unset so accounting keeps reporting baseline_invalid, never guessed.
+    """
+    try:
+        if (not isinstance(broker_baseline, dict) or broker_baseline.get('broker_mode') != 'paper'
+                or broker_baseline.get('preexisting_symbols') != []):
+            return None
+        captured = broker_baseline['captured_at']
+        at = aware_timestamp(captured).isoformat()
+        version = 'inception-' + captured
+    except (KeyError, ValueError, TypeError):
+        return None
+    return dict(version=version, mode='inception', at=at, inception_at=at, initial_capital=str(CAPITAL),
+                opening_positions=[], adjustments=[], provenance=BROKER_BASELINE + ':captured_at')
+
+
+def load_inception_baseline(root) -> dict | None:
+    try:
+        return inception_baseline(json.loads((Path(root) / BROKER_BASELINE).read_text()))
+    except (OSError, ValueError):
+        return None
 
 
 def _proven(row, fields):
@@ -339,7 +369,7 @@ def account_strategy(lineage: LineageResult, broker: BrokerSnapshot, baseline: d
     result['observations'] = observations
     result['drawdown'] = _drawdown(observations) if result['marked_equity'] is not None else None
     result.update(reasons=reasons, coverage=dict(status='error' if errors else 'unknown' if reasons else 'complete',
-                  managed_positions=len(lineage.positions), execution_events=len(seen),
+                  reasons=list(reasons), managed_positions=len(lineage.positions), execution_events=len(seen),
                   valid_mark_samples=len(observations), mark_gaps=gaps))
     return result
 
