@@ -43,47 +43,100 @@ FEE_TYPES = frozenset({'FEE', 'CFEE', 'DIVFEE'})
 DISTRIBUTION_TYPES = frozenset({'DIV', 'DIVCGL', 'DIVCGS', 'DIVROC', 'DIVTXEX'})
 
 
-def _whole_account_reconciled(broker: BrokerSnapshot, start, end) -> bool:
-    """True only when the inception sleeve is provably the entire account.
+def _account_replay(broker: BrokerSnapshot, start, end) -> dict | None:
+    """Exact whole-account replay, or None.
 
     Two independent broker endpoints must agree exactly: account cash equals
-    pre-inception funding of exactly CAPITAL plus every activity, and replayed
-    per-symbol fills equal broker positions. Any other activity type (including
-    corporate actions) or any unproven field fails closed.
+    every funding/fill/fee/distribution activity, and replayed per-symbol fills
+    equal broker positions. Corporate actions, unknown activity types or any
+    unproven field fail closed. Funding is split at the inception instant by
+    broker creation time (activity dates are settlement dates, not instants).
     """
     try:
         if (not broker.complete or any(broker.coverage.get(k) != 'complete' for k in ('activities', 'account', 'positions'))
                 or not _interval(broker, start, end) or not _proven(broker.account, ('cash',))):
-            return False
-        cash, funding, replayed = ZERO, ZERO, {}
+            return None
+        cash, pre_funding, pre_ids, later_funding, replayed = ZERO, ZERO, [], [], {}
         for activity in broker.activities:
             kind = activity.get('activity_type')
             if kind == 'FILL':
                 if not _proven(activity, ('symbol', 'side', 'qty', 'price')) or activity['side'] not in {'buy', 'sell'}:
-                    return False
+                    return None
                 quantity = money(activity['qty']) * (1 if activity['side'] == 'buy' else -1)
                 cash -= quantity * money(activity['price'])
                 replayed[activity['symbol']] = replayed.get(activity['symbol'], ZERO) + quantity
             elif kind in FUNDING_TYPES:
-                if not _proven(activity, ('net_amount',)) or aware_timestamp(activity['created_at']) > start:
-                    return False
-                funding += money(activity['net_amount'])
-                cash += money(activity['net_amount'])
+                if not _proven(activity, ('net_amount',)):
+                    return None
+                amount = money(activity['net_amount'])
+                cash += amount
+                if aware_timestamp(activity['created_at']) <= start:
+                    pre_funding += amount
+                    pre_ids.append(activity['id'])
+                else:
+                    later_funding.append(activity['id'])
             elif kind in FEE_TYPES or kind in DISTRIBUTION_TYPES:
                 if not _proven(activity, ('net_amount',)):
-                    return False
+                    return None
                 cash += money(activity['net_amount'])
             else:
-                return False
+                return None
         held = {}
         for position in broker.positions:
             if position['symbol'] in held:
-                return False
+                return None
             held[position['symbol']] = money(position['qty'])
-        return (funding == CAPITAL and cash == money(broker.account['cash'])
-                and {s: q for s, q in replayed.items() if q} == {s: q for s, q in held.items() if q})
+        if (cash != money(broker.account['cash'])
+                or {s: q for s, q in replayed.items() if q} != {s: q for s, q in held.items() if q}):
+            return None
+        return dict(pre_funding=pre_funding, pre_ids=pre_ids, later_funding=later_funding)
     except (KeyError, ValueError, TypeError, AttributeError):
-        return False
+        return None
+
+
+def _whole_account_reconciled(broker: BrokerSnapshot, start, end) -> bool:
+    """The inception sleeve is the entire account: exactly CAPITAL of funding,
+    all of it created before inception, and an exact cash/position replay."""
+    replay = _account_replay(broker, start, end)
+    return bool(replay) and replay['pre_funding'] == CAPITAL and not replay['later_funding']
+
+
+def _before(activity, start) -> bool:
+    for field in ('transaction_time', 'created_at'):
+        if isinstance(activity.get(field), str):
+            return aware_timestamp(activity[field]) <= start
+    raise ValueError('activity_time_unknown')
+
+
+def inception_account_baseline(strategy_baseline, broker: BrokerSnapshot) -> dict | None:
+    """Full-account opening equity at the strategy inception instant, or None.
+
+    Opening equity is the funding created before inception, and only when the
+    broker sweep strictly encloses inception and nothing but funding happened
+    before it (no fills, fees or distributions). Those funding ids are listed
+    so the flow inventory never counts them twice.
+    """
+    try:
+        if not isinstance(strategy_baseline, dict) or strategy_baseline.get('mode') != 'inception':
+            return None
+        start = aware_timestamp(strategy_baseline['at'])
+        if broker.coverage.get('activities') != 'complete' or not _interval(broker, start, start):
+            return None
+        equity, included = ZERO, []
+        for activity in broker.activities:
+            if not _before(activity, start):
+                continue
+            if activity.get('activity_type') not in FUNDING_TYPES or not _proven(activity, ('id', 'net_amount')):
+                return None
+            equity += money(activity['net_amount'])
+            included.append(activity['id'])
+        if equity <= 0:
+            return None
+        return dict(version='account-' + strategy_baseline['version'], at=strategy_baseline['at'], equity=str(equity),
+                    included_flows=sorted(included),
+                    provenance=strategy_baseline['provenance'] + '+pre_inception_funding_activities')
+    except (KeyError, ValueError, TypeError, AttributeError):
+        return None
 
 
 def _first_buy(position):
@@ -552,11 +605,13 @@ def _drawdown(observations):
     return worst if observations else None
 
 
-def account_overview(broker: BrokerSnapshot, prior_snapshots: list[dict]) -> dict:
+def account_overview(broker: BrokerSnapshot, prior_snapshots: list[dict], account_baseline: dict | None = None) -> dict:
     """Secondary whole-account observations; explicitly non-time-weighted P&L.
 
-    Independent account_baseline input lives in prior snapshots, never inferred
-    from broker.last_equity or sleeve allocation. Unknown transfers fail closed.
+    The account_baseline comes from inception_account_baseline (pre-inception
+    funding activities) or from prior snapshots; it is never inferred from
+    broker.last_equity or sleeve allocation. Flow coverage is derived only from
+    an exact cash/position replay. Unknown transfers fail closed.
     """
     reasons = []
     result: dict = dict(scope='full_account_secondary', at=broker.captured_at,
@@ -581,7 +636,8 @@ def account_overview(broker: BrokerSnapshot, prior_snapshots: list[dict]) -> dic
         except (ValueError, KeyError, TypeError):
             continue
     result['equity_observations'] = [row for _, row in sorted(raw.items())]
-    baselines = [row['account_baseline'] for row in prior_snapshots if isinstance(row.get('account_baseline'), dict)]
+    baselines = ([account_baseline] if isinstance(account_baseline, dict) else
+                 [row['account_baseline'] for row in prior_snapshots if isinstance(row.get('account_baseline'), dict)])
     try:
         if not baselines or any(row != baselines[0] for row in baselines):
             raise ValueError('account_baseline_unknown')
@@ -590,23 +646,34 @@ def account_overview(broker: BrokerSnapshot, prior_snapshots: list[dict]) -> dic
         initial = money(baseline['equity'])
         if not baseline.get('version') or not baseline.get('provenance') or initial <= 0 or start > end:
             raise ValueError('account_baseline_unknown')
+        included = set(baseline.get('included_flows', []))
+        if 'flow_coverage' not in baseline:
+            replay = _account_replay(broker, start, end)
+            if replay is not None and set(replay['pre_ids']) == included and replay['pre_funding'] == initial:
+                baseline = dict(baseline, flow_coverage=dict(start=baseline['at'], end=broker.captured_at, provenance=RECONCILED))
         if (not broker.complete or broker.coverage.get('reasons')
                 or not _covers(baseline.get('flow_coverage', {}), start, end) or not _interval(broker, start, end)
                 or broker.coverage.get('account_cashflows') != 'complete' or broker.coverage.get('activities') != 'complete'):
             raise ValueError('account_cashflows_unknown')
         basis = baseline.get('flow_coverage', {}).get('date_basis', {})
-        try:
-            if not basis.get('provenance'):
-                raise ValueError('account_flow_date_basis_unknown')
-            zone = ZoneInfo(basis['timezone'])
-        except (KeyError, ValueError, TypeError, ZoneInfoNotFoundError):
-            raise ValueError('account_flow_date_basis_unknown')
-        start_day, end_day = start.astimezone(zone).date(), end.astimezone(zone).date()
+        zone = None
         flows, seen = ZERO, {}
         for activity in broker.activities:
             kind = activity.get('activity_type')
             if kind not in {'CSD', 'CSW', 'JNLC', 'ACATC', 'ACATS', 'JNLS'}:
                 continue
+            if activity.get('id') in included:
+                # Already inside the opening equity; never a second flow.
+                continue
+            if zone is None:
+                # Dates need a verified basis only once a flow must be placed.
+                try:
+                    if not basis.get('provenance'):
+                        raise ValueError('account_flow_date_basis_unknown')
+                    zone = ZoneInfo(basis['timezone'])
+                except (KeyError, ValueError, TypeError, ZoneInfoNotFoundError):
+                    raise ValueError('account_flow_date_basis_unknown')
+                start_day, end_day = start.astimezone(zone).date(), end.astimezone(zone).date()
             if kind not in {'CSD', 'CSW'}:
                 raise ValueError('account_transfer_classification_unknown')
             if not _proven(activity, ('id', 'date', 'net_amount')):

@@ -97,7 +97,10 @@ class AccountingTests(unittest.TestCase):
                 self.assertIn('account_flow_boundary_unknown', result['reasons'])
 
     def test_account_flow_date_basis_must_be_verified(self):
+        # A date-only flow must be placed by a verified basis, never guessed.
         _, broker, _ = fixture()
+        broker.activities.append(dict(id='flow', activity_type='CSD', date='2026-10-03', net_amount=D(1000),
+                                      provenance={k: 'verified_activity.' + k for k in ('id', 'date', 'net_amount')}))
         prior = [dict(account_baseline=dict(at=START, equity='50000', version='a1', provenance='audited_baseline', flow_coverage=dict(start=START, end=END, provenance='audited_inventory')))]
         result = accounting.account_overview(broker, prior)
         self.assertIsNone(result['return'])

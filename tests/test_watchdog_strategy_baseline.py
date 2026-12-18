@@ -109,6 +109,55 @@ class StrategyBaselineWorkflowTests(WorkflowCase):
             rows = c.execute("SELECT version FROM thesis_versions WHERE position_id='__strategy__'").fetchall()
         self.assertEqual(rows, [(persisted['version'],)])
 
+    def reconciled_broker(self):
+        """Funded paper account: one pre-inception $10,000 journal, no trades."""
+        def snapshot():
+            broker = broker_snapshot(extra_symbol=None)
+            broker.positions = []
+            broker.sessions = broker.sessions + [dict(date='2026-10-08', open='09:30', close='16:00',
+                open_at='2026-10-08T09:30:00-04:00', close_at='2026-10-08T16:00:00-04:00')]
+            broker.account.update(equity=D(10000), cash=D(10000))
+            broker.activities = [dict(id='fund', activity_type='JNLC', date='2026-08-31', net_amount=D(10000),
+                                      created_at='2026-08-30T03:43:40+00:00',
+                                      provenance=dict(id='a.id', date='a.date', net_amount='a.net_amount'))]
+            broker.coverage.update(interval=dict(start='2026-08-29T00:00:00+00:00', end='2026-10-08T20:15:00+00:00'),
+                                   positions='complete', account='complete', account_cashflows='complete',
+                                   fees='complete', distribution='complete', corporate_actions='complete', reasons=[])
+            return broker
+        return snapshot
+
+    def test_daily_run_persists_account_baseline(self):
+        from watchdog.cli import run_watchdog
+        self.write_paper_baseline()
+        result = run_watchdog('daily', self.root, self.output_root, self.adapters(broker=self.reconciled_broker()), DAILY_NOW)
+        self.assertTrue(result['committed'], result)
+        report = read_report_db(self.db)
+        persisted = report['portfolio']['account_baseline']
+        self.assertEqual(persisted['equity'], '10000')
+        self.assertEqual(report['portfolio']['account']['baseline_version'], persisted['version'])
+        self.assertNotIn('account_baseline_unknown', report['portfolio']['account']['reasons'])
+
+    def test_prior_snapshots_reach_accounting_unwrapped(self):
+        from watchdog import accounting
+        from watchdog.cli import run_watchdog
+        seen = {}
+        real_strategy, real_account = accounting.account_strategy, accounting.account_overview
+
+        def strategy(lineage, broker, baseline, prior):
+            seen['strategy'] = prior
+            return real_strategy(lineage, broker, baseline, prior)
+
+        def account(broker, prior, *args):
+            seen['account'] = prior
+            return real_account(broker, prior, *args)
+        self.write_paper_baseline()
+        adapters = self.adapters(broker=self.reconciled_broker())
+        run_watchdog('daily', self.root, self.output_root, adapters, DAILY_NOW)
+        with patch.object(accounting, 'account_strategy', strategy), patch.object(accounting, 'account_overview', account):
+            run_watchdog('daily', self.root, self.output_root, adapters, DAILY_NOW + timedelta(days=1))
+        self.assertEqual(seen['strategy'][0].get('scope'), 'actual_managed_strategy')
+        self.assertEqual(seen['account'][0].get('scope'), 'full_account_secondary')
+
     def test_legacy_inventory_keeps_baseline_unset(self):
         from watchdog.cli import run_watchdog
         result = run_watchdog('daily', self.root, self.output_root, self.adapters(), DAILY_NOW)

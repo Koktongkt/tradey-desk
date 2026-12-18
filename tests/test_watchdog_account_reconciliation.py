@@ -221,3 +221,89 @@ class LegacyJournalLineageTests(unittest.TestCase):
 
     def test_tokenless_sell_row_is_not_matched_as_an_entry(self):
         self.assertEqual(self.snapshot([self.legacy(action='SELL')]).coverage['unattributed_journal_rows'], 1)
+
+
+def account_ready(cash=D('9910'), equity=D('10015')):
+    lineage, broker = whole_account(cash)
+    broker.account['equity'] = equity
+    return lineage, broker
+
+
+class InceptionAccountBaselineTests(unittest.TestCase):
+    def test_pre_inception_funding_is_the_opening_equity(self):
+        _, broker = account_ready()
+        account = accounting.inception_account_baseline(baseline(), broker)
+        self.assertEqual(account['at'], baseline()['at'])
+        self.assertEqual(account['equity'], '10000')
+        self.assertEqual(account['included_flows'], ['fund'])
+        self.assertTrue(account['version'].startswith('account-'))
+        self.assertTrue(account['provenance'])
+
+    def test_no_pre_inception_funding_yields_no_baseline(self):
+        _, broker = account_ready()
+        broker.activities[-1] = funding(created='2026-10-02T12:00:00+00:00')
+        self.assertIsNone(accounting.inception_account_baseline(baseline(), broker))
+
+    def test_trading_before_inception_yields_no_baseline(self):
+        _, broker = account_ready()
+        broker.activities[0]['transaction_time'] = '2026-10-01T15:00:00+00:00'
+        self.assertIsNone(accounting.inception_account_baseline(baseline(), broker))
+
+    def test_sweep_not_enclosing_inception_yields_no_baseline(self):
+        _, broker = account_ready()
+        broker.coverage['interval'] = dict(start='2026-10-01T21:00:00+00:00', end='2026-10-07T00:00:00+00:00')
+        self.assertIsNone(accounting.inception_account_baseline(baseline(), broker))
+
+    def test_missing_strategy_baseline_yields_no_baseline(self):
+        _, broker = account_ready()
+        self.assertIsNone(accounting.inception_account_baseline(None, broker))
+
+
+class AccountOverviewTests(unittest.TestCase):
+    def overview(self, broker, prior=()):
+        return accounting.account_overview(broker, list(prior), accounting.inception_account_baseline(baseline(), broker))
+
+    def test_reconciled_account_completes_with_flow_adjusted_return(self):
+        _, broker = account_ready()
+        result = self.overview(broker)
+        self.assertEqual(result['reasons'], [])
+        self.assertEqual(result['coverage']['status'], 'complete')
+        self.assertEqual(result['net_external_flows'], D(0))
+        self.assertEqual(result['return'], D('0.0015'))
+
+    def test_cash_mismatch_keeps_flows_unknown(self):
+        _, broker = account_ready()
+        baseline_row = accounting.inception_account_baseline(baseline(), broker)
+        broker.account['cash'] = D('9910.01')
+        result = accounting.account_overview(broker, [], baseline_row)
+        self.assertIn('account_cashflows_unknown', result['reasons'])
+        self.assertIsNone(result['return'])
+
+    def test_later_deposit_needs_a_date_basis(self):
+        _, broker = account_ready(cash=D('10410'), equity=D('10515'))
+        baseline_row = accounting.inception_account_baseline(baseline(), broker)
+        broker.activities.append(prov(dict(id='dep', activity_type='CSD', date='2026-10-03', net_amount=D(500),
+                                           created_at='2026-10-03T12:00:00+00:00')))
+        result = accounting.account_overview(broker, [], baseline_row)
+        self.assertIn('account_flow_date_basis_unknown', result['reasons'])
+
+    def test_unclassified_post_inception_journal_fails_closed(self):
+        _, broker = account_ready(cash=D('10410'), equity=D('10515'))
+        baseline_row = accounting.inception_account_baseline(baseline(), broker)
+        broker.activities.append(funding(D(500), '2026-10-03T12:00:00+00:00', 'jnl2'))
+        result = accounting.account_overview(broker, [], baseline_row)
+        self.assertNotEqual(result['coverage']['status'], 'complete')
+
+    def test_without_baseline_stays_unknown(self):
+        _, broker = account_ready()
+        result = accounting.account_overview(broker, [])
+        self.assertIn('account_baseline_unknown', result['reasons'])
+
+    def test_prior_account_snapshots_build_the_curve(self):
+        _, broker = account_ready()
+        first = self.overview(broker)
+        later = deepcopy(broker)
+        later.captured_at = '2026-10-06T21:00:00+00:00'
+        later.coverage['interval'] = dict(start='2026-09-30T00:00:00+00:00', end='2026-10-07T00:00:00+00:00')
+        result = self.overview(later, [first])
+        self.assertEqual(result['coverage']['valid_mark_samples'], 3)

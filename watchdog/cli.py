@@ -376,14 +376,21 @@ def _run_locked(mode, root, output_root, adapters, now, budget, before, smoke, c
         budget.check('active')
         prior = [dict(strategy=row.get('strategy'), account=row.get('account'))
                  for row in read_portfolio_history(db)]
-        from .accounting import account_overview, account_strategy, load_inception_baseline
+        # Each accounting function consumes its own scope's prior rows; the
+        # wrapped pairs carried no baseline_version/scope at the top level.
+        prior_strategy = [row['strategy'] for row in prior if isinstance(row.get('strategy'), dict)]
+        prior_account = [row['account'] for row in prior if isinstance(row.get('account'), dict)]
+        from . import accounting
         # Derived each run from the immutable start inventory and persisted as
         # a versioned accounting input (the store rejects a silent rewrite).
-        strategy_baseline = load_inception_baseline(root)
-        portfolio['strategy'] = account_strategy(lineage, broker, strategy_baseline or {}, prior)
+        strategy_baseline = accounting.load_inception_baseline(root)
+        portfolio['strategy'] = accounting.account_strategy(lineage, broker, strategy_baseline or {}, prior_strategy)
         if strategy_baseline:
             portfolio['strategy_baseline'] = strategy_baseline
-        portfolio['account'] = account_overview(broker, prior)
+        account_baseline = accounting.inception_account_baseline(strategy_baseline, broker)
+        portfolio['account'] = accounting.account_overview(broker, prior_account, account_baseline)
+        if account_baseline:
+            portfolio['account_baseline'] = account_baseline
         benchmark_adapter = adapters.get('benchmark')
         if callable(benchmark_adapter):
             try:
