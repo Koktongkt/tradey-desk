@@ -491,6 +491,41 @@ def _criteria(rows):
     return result
 
 
+APPROVED_BASELINES = 'private/thesis_baseline_overrides.json'
+
+
+def approved_baselines(root, positions) -> dict:
+    """User-approved baseline backfills keyed by position id.
+
+    Only rows with approved is True, an approval timestamp, and the exact
+    candidate_id and dossier_hash of a live managed position are used; a
+    proposal (approved false) or a stale binding is ignored, never activated.
+    """
+    import json
+    from pathlib import Path
+    try:
+        rows = json.loads((Path(root) / APPROVED_BASELINES).read_text())
+    except (OSError, ValueError):
+        return {}
+    live = {p.get('position_id'): p for p in positions if isinstance(p, dict)}
+    result = {}
+    for row in rows if isinstance(rows, list) else []:
+        if (not isinstance(row, dict) or row.get('approved') is not True
+                or not isinstance(row.get('approved_at'), str) or not row['approved_at']
+                or not isinstance(row.get('version'), str) or not row['version']
+                or not isinstance(row.get('criteria'), dict)):
+            continue
+        position = live.get(row.get('position_id'))
+        if (position is None or not row.get('candidate_id') or not row.get('dossier_hash')
+                or position.get('candidate_id') != row['candidate_id'] or position.get('dossier_hash') != row['dossier_hash']):
+            continue
+        baseline = baseline_from_candidate(dict(row['criteria'], baseline_version=row['version'],
+                                                candidate_id=row['candidate_id'], dossier_hash=row['dossier_hash']))
+        if baseline['status'] == 'complete':
+            result[row['position_id']] = baseline
+    return result
+
+
 def baseline_from_candidate(candidate: dict) -> dict:
     catalyst = candidate.get('catalyst')
     if isinstance(catalyst, str):

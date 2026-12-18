@@ -1117,12 +1117,12 @@ class DailySeamTests(DailyWorkflowTests):
     def test_candidate_string_catalyst_without_event_date_is_typed_baseline_gap(self):
         import shutil
         from watchdog.cli import run_watchdog
-        # Lineage projects the candidate catalyst verbatim; a plain-string
-        # catalyst carries no event_date the baseline can date, so the lane
+        # Lineage projects the candidate catalyst and event_date verbatim; a
+        # plain-string catalyst with no event_date cannot be dated, so the lane
         # records an explicit baseline_incomplete gap, never a guessed date.
         base = self.artifacts / 'string-catalyst'
         base.mkdir()
-        root = build_operational_root(base, candidate_overrides={'catalyst': 'earnings'})
+        root = build_operational_root(base, candidate_overrides={'catalyst': 'earnings', 'event_date': None})
         output = self.artifacts / 'string-catalyst-out'
         output.mkdir()
         db = output / 'private/watchdog/monitoring.sqlite3'

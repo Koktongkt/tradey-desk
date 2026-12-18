@@ -158,6 +158,24 @@ class StrategyBaselineWorkflowTests(WorkflowCase):
         self.assertEqual(seen['strategy'][0].get('scope'), 'actual_managed_strategy')
         self.assertEqual(seen['account'][0].get('scope'), 'full_account_secondary')
 
+    def test_approved_thesis_backfill_reaches_the_thesis_lane(self):
+        from watchdog.cli import run_watchdog
+        criteria = dict(thesis='Backfilled thesis', catalyst='Deal', event_date='2026-10-01',
+                        assumptions=[dict(id='a1', metric='eps', operator='>', threshold='1'),
+                                     dict(id='a2', metric='margin', operator='>=', threshold='10')],
+                        breakers=[dict(id='b1', metric='eps', operator='<', threshold='0.5'),
+                                  dict(id='b2', metric='margin', operator='<', threshold='5')],
+                        kpis=['eps'], risks=['competition'])
+        rows = [dict(position_id='parent', candidate_id='idea-a', dossier_hash='da', version='backfill-v1',
+                     approved=True, approved_at='2026-10-07T12:00:00Z', criteria=criteria)]
+        (self.root / 'private/thesis_baseline_overrides.json').write_text(json.dumps(rows))
+        result = run_watchdog('daily', self.root, self.output_root,
+                              self.adapters(broker=lambda: broker_snapshot(extra_symbol=None),
+                                            thesis=self.thesis_adapters(DAILY_NOW)), DAILY_NOW, fixture=True)
+        self.assertTrue(result['committed'], result)
+        thesis = read_report_db(self.db)['thesis']
+        self.assertEqual([row['baseline_version'] for row in thesis], ['backfill-v1'])
+
     def test_legacy_inventory_keeps_baseline_unset(self):
         from watchdog.cli import run_watchdog
         result = run_watchdog('daily', self.root, self.output_root, self.adapters(), DAILY_NOW)

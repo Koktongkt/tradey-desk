@@ -407,7 +407,7 @@ def _run_locked(mode, root, output_root, adapters, now, budget, before, smoke, c
             reasons.append('provider_gateway_unavailable')
         thesis_adapters = adapters.get('thesis')
         if isinstance(thesis_adapters, dict) and thesis_adapters.get('now'):
-            from .thesis import baseline_from_candidate, monitor_theses
+            from .thesis import approved_baselines, baseline_from_candidate, monitor_theses
             # Wire the exactly lineage-linked candidate of every managed
             # position into a real baseline: without this the thesis lane
             # would evaluate nothing once workers exist. A plain-string
@@ -422,6 +422,9 @@ def _run_locked(mode, root, output_root, adapters, now, budget, before, smoke, c
                 candidate.update({key: position[key] for key in ('candidate_id', 'dossier_hash')
                                   if isinstance(position.get(key), str) and position[key]})
                 baselines[position_id] = baseline_from_candidate(candidate)
+            # An explicitly user-approved backfill, bound to the position's exact
+            # candidate and dossier, replaces the candidate-derived baseline.
+            baselines.update(approved_baselines(root, lineage.positions))
             deadline = min(budget.left('active'), 600.0)
             thesis_rows = monitor_theses(lineage.positions, baselines, read_source_state(db),
                                          thesis_adapters, time.monotonic() + max(deadline, 0.0))

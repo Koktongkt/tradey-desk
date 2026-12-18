@@ -256,7 +256,7 @@ def build_lineage(op: OperationalSnapshot, broker: BrokerSnapshot) -> LineageRes
             stop=money(plan['stop']) if plan.get('stop') is not None else None,
             target=money(plan['target']) if plan.get('target') is not None else None,
             setup_type=plan.get('setup_type') or candidate.get('setup_type'), horizon=plan.get('horizon'),
-            thesis_baseline={k: candidate[k] for k in ('thesis', 'catalyst', 'assumptions', 'breakers', 'kpis', 'risks') if k in candidate},
+            thesis_baseline={k: candidate[k] for k in ('thesis', 'catalyst', 'event_date', 'assumptions', 'breakers', 'kpis', 'risks') if k in candidate},
             protective_client_order_ids=sorted(o['client_order_id'] for o in exits), fill_observations=observations,
             fills=[], fill_event_coverage='requested_interval_only', delta_status='unknown',
             operational_captured_at=op.captured_at, broker_captured_at=broker.captured_at))
