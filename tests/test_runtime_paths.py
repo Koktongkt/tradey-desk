@@ -75,6 +75,31 @@ class RuntimePathTests(unittest.TestCase):
             session.process = None
             session.close()
 
+    def test_launched_gateway_reaches_its_own_handler(self):
+        # Regression: run as `python watchdog/provider_gateway.py`, the script
+        # directory shadowed the stdlib `types` with watchdog/types.py and the
+        # interpreter died at startup (exit 1, stderr discarded) on every run.
+        import subprocess
+        import sys
+        import tempfile
+        from watchdog.runtime import ProviderSession
+        session = ProviderSession()
+        try:
+            with patch('runtime_paths.hermes_runtime', return_value=(sys.executable, Path('/unused/source'))), patch(
+                    'watchdog.runtime.subprocess.Popen') as popen, patch('pathlib.Path.exists', return_value=True):
+                session.start()
+            argv = list(popen.call_args.args[0])
+        finally:
+            session.process = None
+            session.close()
+        with tempfile.TemporaryDirectory() as directory:
+            Path(directory).chmod(0o755)  # group-readable: the gateway must refuse it itself
+            argv[-1] = str(Path(directory) / 'gateway.sock')
+            result = subprocess.run(argv, capture_output=True, text=True, timeout=30, cwd=directory,
+                                    env={'PATH': os.environ.get('PATH', '')})
+        self.assertEqual(result.stderr.strip(), 'provider_gateway_failed', result.stderr[-400:])
+        self.assertEqual(result.returncode, 3)
+
     def test_runtime_unwraps_shell_launchers_without_executing_them(self):
         helper = self.helper()
         self.assertTrue(callable(getattr(helper, 'hermes_runtime', None)), 'runtime resolver missing')
