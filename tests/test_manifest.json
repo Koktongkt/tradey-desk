@@ -73,7 +73,8 @@
    "test_exit_reconciliation",
    "test_exit_engine",
    "test_watchdog_exit_replacement",
-   "test_dashboard_performance"
+   "test_dashboard_performance",
+   "test_single_share_cap"
   ],
   "scenario": [
    "test_autotrader_reconciliation",

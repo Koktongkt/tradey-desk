@@ -22,6 +22,7 @@ import stat
 import time
 from pathlib import Path
 import subprocess
+import position_caps
 from broker_errors import BrokerSnapshotError, snapshot_failure, transported_reason
 from broker_process import bridge_command as broker_command, broker_executable, run_bridge
 from typing import Any
@@ -342,7 +343,7 @@ def build_canonical_proposal(candidate:dict[str,Any],snapshot:dict[str,Any],cfg:
     symbol=str(candidate.get("symbol") or "").upper()
     if not symbol.isalpha():return None,["invalid_symbol"]
     try:
-        position_cap=Decimal(str(cfg["max_position_usd"]))
+        position_cap=position_caps.position_cap(cfg,entry)
         risk_cap=Decimal(str(cfg["max_planned_risk_per_trade_usd"]))
         account_headroom=max(Decimal("0"),Decimal(str(cfg["account_cap_usd"]))-Decimal(str(managed_exposure_usd))-reserved)
         cash=pending_policy.cash_headroom(pending_proof, snapshot) if pending_proof is not None else Decimal(str(snapshot["cash"])); buying_power=Decimal(str(snapshot["buying_power"]))
@@ -504,7 +505,7 @@ def validate_order_with_details(
     qty, limit_price = order.get("quantity"), order.get("limit_price")
     valid_qty = _valid_quantity(qty)
     basis = Decimal(str(qty)) * Decimal(str(limit_price)) if valid_qty and _valid_price(limit_price) else None
-    position_cap = Decimal(str(cfg["max_position_usd"]))
+    position_cap = position_caps.position_cap(cfg, limit_price if _valid_price(limit_price) else None)
     account_cap = Decimal(str(cfg["account_cap_usd"]))
     if basis is None: e.append("invalid_quantity_or_price")
     else:
@@ -614,7 +615,7 @@ def validate_order_with_details(
         current = sum((Decimal(str(p.get("market_value") or 0)) for p in positions if str(p.get("symbol", "")).upper() == symbol), Decimal("0"))
         if basis is not None and current + basis > position_cap:
             e.append("position_size_exceeded")
-            d["position_size_exceeded"] = {"current_position_value": float(current), "dollar_basis": float(basis), "max_position_usd": cfg["max_position_usd"]}
+            d["position_size_exceeded"] = {"current_position_value": float(current), "dollar_basis": float(basis), "max_position_usd": cfg["max_position_usd"], "position_cap_usd": float(position_cap)}
     elif action == "SELL":
         held = sum(float(p.get("qty") or 0) for p in positions if str(p.get("symbol", "")).upper() == symbol)
         if not valid_qty or qty > held: e.append("short_sale_forbidden")
@@ -946,6 +947,8 @@ def independent_reviews(bundle: dict[str, Any], cfg: dict[str, Any]) -> list[dic
     review_bundle = dict(bundle)
     review_bundle["execution_policy"] = {
         "max_position_usd": cfg["max_position_usd"],
+        "max_single_share_usd": float(position_caps.max_share_price(cfg)),
+        "single_share_rule": "quantity x limit_price must not exceed max_position_usd, except that a stock whose limit_price is above max_position_usd and at most max_single_share_usd may be bought as exactly one whole share",
         "allow_fractional_shares": cfg.get("allow_fractional_shares", False),
         "min_reward_risk": cfg["min_reward_risk"],
         "max_limit_deviation_bps": cfg["max_limit_deviation_bps"],

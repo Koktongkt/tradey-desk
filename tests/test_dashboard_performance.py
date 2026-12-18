@@ -95,11 +95,12 @@ class BridgeOutcomeTests(unittest.TestCase):
         self.assertEqual([r["candidate_id"] for r in out], ["c1"])
 
     def test_incomplete_current_session_bar_is_excluded(self):
-        now = datetime.now(timezone.utc)
-        today = now.astimezone(bridge.NY).date().isoformat()
-        rows = bridge.completed_daily_bars({"bars": {"X": [bar("2026-09-08", 1.0), bar(today, 2.0)]}}, "X",
-                                           now.replace(hour=15, minute=0))
-        self.assertEqual(rows, [("2026-09-08", 1.0)])
+        # Fixed clock (independent of when the suite runs): 11:00 ET mid-session.
+        during = datetime(2026, 9, 9, 11, 0, tzinfo=bridge.NY)
+        bars = {"bars": {"X": [bar("2026-09-08", 1.0), bar("2026-09-09", 2.0)]}}
+        self.assertEqual(bridge.completed_daily_bars(bars, "X", during), [("2026-09-08", 1.0)])
+        after = datetime(2026, 9, 9, 16, 30, tzinfo=bridge.NY)
+        self.assertEqual(bridge.completed_daily_bars(bars, "X", after), [("2026-09-08", 1.0), ("2026-09-09", 2.0)])
 
 
 class BridgeHistoryTests(unittest.TestCase):

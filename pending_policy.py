@@ -5,6 +5,7 @@ import hashlib
 from json_parsing import canonical_bytes
 from pathlib import Path
 import managed_reconciliation as m
+import position_caps
 
 _STATE = ('order_ledger.jsonl', 'trade_journal.jsonl', 'private/order_intents.jsonl',
           'private/protection_orders.jsonl', 'private/broker_baseline.json')
@@ -75,7 +76,9 @@ def constraints(proof, snapshot, cfg, symbol):
     errors = []
     if snapshot.get("cash_semantics") not in {"gross", "available_net"} or snapshot.get("buying_power_semantics") != "available_net":
         errors.append("funding_semantics_unverified")
-    if any(Decimal(row[2]) > Decimal(str(cfg["max_position_usd"])) for row in proof.pending):
+    # Pending rows carry notional only; entry validation enforces the exact
+    # per-price cap, so this defence layer bounds by the one-share exception.
+    if any(Decimal(row[2]) > position_caps.max_share_price(cfg) for row in proof.pending):
         errors.append("pending_position_size_exceeded")
     if any(Decimal(row[3]) > Decimal(str(cfg["max_planned_risk_per_trade_usd"])) for row in proof.pending):
         errors.append("pending_planned_risk_exceeded")

@@ -1103,11 +1103,16 @@ class TradeySafetyTests(unittest.TestCase):
         with patch("autotrader._review_via_hermes", side_effect=[{"reviewer": "A"}, {"reviewer": "B"}]) as review:
             results = autotrader.independent_reviews(bundle, cfg)
         self.assertEqual(results, [{"reviewer": "A"}, {"reviewer": "B"}])
+        autotrader_rule = ("quantity x limit_price must not exceed max_position_usd, except that a stock whose "
+                           "limit_price is above max_position_usd and at most max_single_share_usd may be bought "
+                           "as exactly one whole share")
         for call in review.call_args_list:
             self.assertEqual(
                 call.args[0]["execution_policy"],
                 {
                     "max_position_usd": 500,
+                    "max_single_share_usd": 500.0,
+                    "single_share_rule": autotrader_rule,
                     "allow_fractional_shares": False,
                     "min_reward_risk": 1.6,
                     "max_limit_deviation_bps": 35,
