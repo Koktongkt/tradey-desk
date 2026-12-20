@@ -56,6 +56,22 @@ class DashboardRedesignTemplateTests(unittest.TestCase):
         self.assertIn("prefers-reduced-motion:reduce", public_dashboard.html_template())
 
 
+class DashboardFaviconTests(unittest.TestCase):
+    def test_head_embeds_the_up_down_candles_favicon(self):
+        import base64, re, urllib.parse
+        head = public_dashboard.html_template().split("</head>", 1)[0]
+        svg = re.search(r'<link rel="icon" type="image/svg\+xml" href="data:image/svg\+xml,([^"]+)">', head)
+        self.assertIsNotNone(svg)
+        markup = urllib.parse.unquote(svg.group(1))
+        for colour in ("#2fcf8a", "#ff6161", "#38d3c3"):  # up / down / accent candles
+            self.assertIn(colour, markup)
+        self.assertIn("Tabler Icons", markup)  # MIT attribution kept with the artwork
+        png = re.search(r'<link rel="icon" type="image/png" sizes="32x32" href="data:image/png;base64,([^"]+)">', head)
+        self.assertIsNotNone(png)
+        self.assertTrue(base64.b64decode(png.group(1)).startswith(b"\x89PNG"))
+        self.assertNotIn('"', markup)  # cannot break out of the href attribute
+
+
 @unittest.skipUnless(NODE, "node is required for the render harness")
 class DashboardRedesignRenderTests(unittest.TestCase):
     def test_kpi_strip_leads_with_balance_then_benchmark(self):
