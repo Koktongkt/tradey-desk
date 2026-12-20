@@ -2,7 +2,7 @@
 
 Hermes (since 364f658) replaces the stdout of any no-agent script job that exits
 non-zero with fixed generic copy ("did not finish successfully. No model was
-invoked"), so Tradey's typed BLOCKER/SYSTEM_FAILURE line never reaches Telegram.
+invoked"), so Tradey's typed BLOCKER/SYSTEM_FAILURE line never reaches the user.
 
 This wrapper runs the real entrypoint unchanged, passes its stdout through
 verbatim (success deliveries and the Hermes run record are unaffected) and
@@ -27,7 +27,7 @@ import sys
 from pathlib import Path
 from typing import Callable, TextIO
 
-# key -> (Hermes job id, Telegram label)
+# key -> (Hermes job id, alert label)
 JOBS: dict[str, tuple[str, str]] = {
     "premarket": ("e0461bb82620", "Tradey premarket scan"),
     "radar": ("6c847cc3fb50", "Tradey Alpha Radar"),
@@ -39,7 +39,9 @@ JOBS: dict[str, tuple[str, str]] = {
     "watchdog_mechanical": ("0e253ac0f988", "Tradey watchdog (mechanical)"),
     "watchdog_daily": ("3682feeaa974", "Tradey watchdog (daily)"),
 }
-DEFAULT_TARGET = "telegram:242847883"
+# Comma-separated `hermes send` targets. Phone push first; Telegram kept during the
+# side-by-side cutover and removed once push delivery is proven.
+DEFAULT_TARGET = "push,telegram:242847883"
 MAX_LINE = 300
 _TOKEN = r"[a-z][a-z0-9_]{0,63}"
 EVENT_RE = re.compile(rf"(BLOCKER|AUTH_FAILURE|SYSTEM_FAILURE) {_TOKEN}(?:[:, ]{_TOKEN}){{0,15}}")
@@ -98,14 +100,33 @@ def send(target: str, subject: str, body: str, *, runner: Callable = subprocess.
     return result.returncode == 0
 
 
+def targets(spec: str) -> list[str]:
+    """Split a comma-separated target list, trimming blanks and duplicates (order kept)."""
+    seen: list[str] = []
+    for item in spec.split(","):
+        item = item.strip()
+        if item and item not in seen:
+            seen.append(item)
+    return seen
+
+
+def _deliver(spec: str, subject: str, body: str, sender: Callable[[str, str, str], bool],
+             stderr: TextIO) -> None:
+    """Send to every target; one failed target never stops the others or changes the exit code."""
+    for target in targets(spec):
+        if not sender(target, subject, body):
+            platform = target.split(":", 1)[0]  # never echo chat ids
+            stderr.write(f"failure_relay: delivery_failed {platform}\n")
+            stderr.flush()
+
+
 def run(argv: list[str], *, sender: Callable[[str, str, str], bool] = send,
         stdout: TextIO = sys.stdout, stderr: TextIO = sys.stderr, target: str | None = None) -> int:
     target = target or os.environ.get("TRADEY_FAILURE_TARGET") or DEFAULT_TARGET
     if len(argv) < 2 or argv[0] not in JOBS:
         stdout.write(MISCONFIGURED + "\n")
         stdout.flush()
-        if not sender(target, "⚠️ Tradey cron: relay misconfigured", MISCONFIGURED):
-            stderr.write("failure_relay: delivery_failed\n")
+        _deliver(target, "⚠️ Tradey cron: relay misconfigured", MISCONFIGURED, sender, stderr)
         return 2
     key, entry, *rest = argv
     proc = subprocess.Popen([sys.executable, entry, *rest], stdout=subprocess.PIPE, text=True)
@@ -125,9 +146,7 @@ def run(argv: list[str], *, sender: Callable[[str, str, str], bool] = send,
     returncode = proc.returncode if proc.returncode >= 0 else 128 - proc.returncode
     if returncode != 0:
         subject, body = compose(key, returncode, output or "")
-        if not sender(target, subject, body):
-            stderr.write("failure_relay: delivery_failed\n")
-            stderr.flush()
+        _deliver(target, subject, body, sender, stderr)
     return returncode
 
 

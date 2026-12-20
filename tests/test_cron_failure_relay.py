@@ -114,6 +114,33 @@ class RunTests(unittest.TestCase):
         self.assertEqual(rc, 2)
         self.assertIn("failure_relay: delivery_failed", err)
 
+    def test_comma_separated_targets_each_receive_the_alert(self):
+        rc, _, err, sender = run_child("import sys\nprint('BLOCKER exit_stage')\nsys.exit(2)\n",
+                                       env_target="telegram:1,push")
+        self.assertEqual(rc, 2)
+        self.assertEqual([call[0] for call in sender.calls], ["telegram:1", "push"])
+        self.assertEqual(len({call[1:] for call in sender.calls}), 1)  # identical subject/body
+        self.assertEqual(err, "")
+
+    def test_one_failed_target_is_named_and_others_still_send(self):
+        class PushDown(Recorder):
+            def __call__(self, target, subject, body):
+                super().__call__(target, subject, body)
+                return target != "push"
+
+        rc, _, err, sender = run_child("import sys\nprint('BLOCKER exit_stage')\nsys.exit(2)\n",
+                                       sender=PushDown(), env_target="push,telegram:1")
+        self.assertEqual(rc, 2)
+        self.assertEqual([call[0] for call in sender.calls], ["push", "telegram:1"])
+        self.assertIn("failure_relay: delivery_failed push", err)
+        self.assertNotIn("telegram", err)
+
+    def test_targets_parse_trims_and_dedupes(self):
+        self.assertEqual(relay.targets(" telegram:1 , push,,push "), ["telegram:1", "push"])
+
+    def test_default_targets_are_phone_push_plus_telegram_during_cutover(self):
+        self.assertEqual(relay.targets(relay.DEFAULT_TARGET), ["push", "telegram:242847883"])
+
     def test_child_receives_arguments(self):
         rc, out, _, _ = run_child("import sys,json\nprint(json.dumps(sys.argv[1:]))\n")
         self.assertEqual(rc, 0)
