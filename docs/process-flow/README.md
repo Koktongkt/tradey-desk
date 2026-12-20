@@ -45,7 +45,7 @@ All of the following depends on a record in the private opportunity-policy strea
 
 ## Preserved execution and storage boundaries
 
-- Checked-in configuration (unchanged): enabled/paper, **three daily submissions**, **three qualified pending parents**, `exact_owned_zero_fill_v1`, `new_intents_session_close_v1`, $10,000 managed exposure, $500 per position, $40 planned risk, IEX spread ≤600 bps, whole shares, no margin.
+- Checked-in configuration (unchanged): enabled/paper, **three daily submissions**, **three qualified pending parents**, `exact_owned_zero_fill_v1`, `new_intents_session_close_v1`, $10,000 managed exposure, $750 per position (one whole share up to $1,250), $40 planned risk, IEX spread ≤600 bps, whole shares, no margin.
 - Lifecycle runs first: expiry observation, pending-entry and exit reconciliation, managed protection. Only then do activation, freshness, already-reviewed and entry-authority checks run.
 - **Partial fills.** Maintenance journals a saved pending entry only on an exact broker full fill, writing the journal before the lifecycle row with an idempotent fill key. A saved partial placement readback may advance only to that exact full fill; partial accounting remains unsupported and fails closed. `verify_only` reports `managed_repair_required` instead of writing.
 - Python fixes executable fields before hashing. Both tool-free reviewers must approve; lower score ≥0.55 and reward/risk ≥1.6. Only exact `APPROVE`/`HOLD` reviewer outputs are persisted; anything else is recorded as reviewer-unavailable, which still cannot satisfy dual approval.

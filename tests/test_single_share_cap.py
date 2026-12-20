@@ -1,6 +1,7 @@
-"""One-whole-share exception: a stock priced above the $500 position cap but no
-more than max_single_share_usd ($750) may be bought as exactly one share; every
-other trade keeps the normal position cap."""
+"""One-whole-share exception: a stock priced above the normal position cap but no
+more than max_single_share_usd may be bought as exactly one share; every other
+trade keeps the normal position cap. Helper tests use fixed 500/750 values; the
+live checked-in policy (750/1250) is pinned in LiveConfigPolicyTests."""
 import datetime as dt
 import unittest
 from decimal import Decimal
@@ -122,3 +123,35 @@ class DashboardStatusTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class LiveConfigPolicyTests(unittest.TestCase):
+    """Current checked-in policy: $750 per position; one whole share priced
+    $750.01-$1,250 allowed. Helper tests above stay on fixed 500/750 values."""
+    def live(self):
+        return policy_config()
+
+    def test_live_caps(self):
+        c = self.live()
+        self.assertEqual(position_caps.position_cap(c, 90), Decimal("750"))
+        self.assertEqual(position_caps.position_cap(c, 750), Decimal("750"))
+        self.assertEqual(position_caps.position_cap(c, 1000), Decimal("1000"))
+        self.assertEqual(position_caps.position_cap(c, 1250), Decimal("1250"))
+        self.assertEqual(position_caps.position_cap(c, 1250.01), Decimal("750"))
+        self.assertEqual(position_caps.max_share_price(c), Decimal("1250"))
+
+    def test_live_validation(self):
+        c = self.live()
+        err = lambda q, p: autotrader.validate_order_with_details(order(q, p), snapshot(p), c, 0, 0.0, set())[0]
+        self.assertNotIn("position_size_exceeded", err(8, 90.0))   # $720
+        self.assertIn("position_size_exceeded", err(9, 90.0))      # $810
+        self.assertNotIn("position_size_exceeded", err(1, 1100.0))
+        self.assertIn("position_size_exceeded", err(2, 1100.0))
+
+    def test_live_intake_and_prompts(self):
+        c = self.live()
+        pre = lambda p: alpha_radar.candidate_preflight({"price": p, "planned_exit_at": "2099-01-01T00:00:00Z"}, c)
+        self.assertNotIn("whole_share_unaffordable", pre(1200))
+        self.assertIn("whole_share_unaffordable", pre(1260))
+        self.assertIn("$1250", alpha_radar.research_prompt(c))
+        self.assertIn("-$1250 intake range", alpha_radar.discovery_prompt(c))

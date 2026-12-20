@@ -1387,7 +1387,7 @@
       "title": "Execution controls • checked-in configuration",
       "items": [
         "Pinned configuration: enabled=true, paper; discovery_v2, focused retrieval and gap retrieval enabled. exact_owned_zero_fill_v1 permits three qualified pending parents. Daily cap is three submissions, including unknown submissions by original New York submission date.",
-        "Unchanged observed limits: $10,000 managed exposure; $500 per position; planned risk <=$40; IEX spread <=600 bps; whole shares; no margin. Exit policy: enabled for time_stop and earnings_protection, at most 3 new exits per NY day, 10 bps marketable offset. These are checked-in settings, not new policy authorization.",
+        "Unchanged observed limits: $10,000 managed exposure; $750 per position (one whole share up to $1,250); planned risk <=$40; IEX spread <=600 bps; whole shares; no margin. Exit policy: enabled for time_stop and earnings_protection, at most 3 new exits per NY day, 10 bps marketable offset. These are checked-in settings, not new policy authorization.",
         "Gross cash reserves exact pending notional once; available-net buying power is a separate cap and is not reduced twice. Pending notional also reserves exposure headroom. Unknown funding, manual/unlinked orders, partial fills and same-symbol pending entries block."
       ]
     },

@@ -435,10 +435,11 @@ class AlphaRadarTests(unittest.TestCase):
                 alpha_radar.live_research({"min_price_usd":1,"max_position_usd":500})
         self.assertEqual(ctx.exception.code,"research_scout_parse_failure")
 
-    def test_policy_price_range_is_one_to_five_hundred(self):
+    def test_policy_price_range_is_one_to_twelve_fifty(self):
         cfg=json.loads((alpha_radar.ROOT/"autonomy_config.json").read_text())
         self.assertEqual(cfg["min_price_usd"],1)
-        self.assertEqual(cfg["max_position_usd"],500)
+        self.assertEqual(cfg["max_position_usd"],750)
+        self.assertEqual(cfg["max_single_share_usd"],1250)
 
 
     def test_extract_candidate_urls_deduplicates_publishers(self):

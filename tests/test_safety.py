@@ -1074,7 +1074,8 @@ class TradeySafetyTests(unittest.TestCase):
     def test_config_pins_two_distinct_nous_reviewer_models(self):
         cfg = autotrader.load_json(Path(autotrader.__file__).resolve().parent / "autonomy_config.json")
         self.assertIs(cfg["allow_fractional_shares"], False)
-        self.assertEqual(cfg["max_position_usd"], 500)
+        self.assertEqual(cfg["max_position_usd"], 750)
+        self.assertEqual(cfg["max_single_share_usd"], 1250)
         self.assertEqual(cfg["allowed_quote_feeds"], ["alpaca_iex"])
         self.assertEqual(cfg["max_limit_deviation_bps"], 150)
         self.assertEqual(cfg["max_spread_bps"], 600)
