@@ -95,7 +95,7 @@ ALLOWED_FAILURE_TOKENS=frozenset({
     # success labels and never market-condition retry-allowlist entries.
     "position_already_held","unchanged_opportunity","current_attempt_unauthorized",
     "opportunity_candidate_baseline_mismatch","unknown_history_unreconciled",
-    "unlisted_blocker_reason",
+    "unlisted_blocker_reason","entry_deadline_passed",
     "dossier_binding_missing","historical_binding_missing","event_binding_missing",
     "opportunity_identity_unknown","opportunity_identity_conflict","policy_not_activated",
     "opportunity_policy_not_activated","reopening_claim_unverified","reopening_claim_pending",
@@ -360,6 +360,30 @@ def _record_cycle_failure(mode:str|None,stage:str,result:subprocess.CompletedPro
     except Exception:pass
 
 
+def _detail_line(mode:str|None,stage:str,result:subprocess.CompletedProcess,timed_out:bool,timeout_seconds:int)->str|None:
+    """One strict, already-sanitized DETAIL line for the failure relay (or None).
+
+    Built only from the typed diagnostics shape; re-validated against the
+    relay's own grammar so nothing else can reach a notification.
+    """
+    try:
+        import alert_policy
+        row=_cycle_failure_row(mode,stage,result,0.0,timed_out)
+        if timed_out:
+            line=f"DETAIL timeout {int(timeout_seconds)}"
+        elif row["unrecognized_tokens"]:
+            line="DETAIL reason "+",".join(row["unrecognized_tokens"][:8])
+        elif row["exception_type"]:
+            frame=row["last_frame"] or {"file":"external"}
+            where="external" if frame.get("file")=="external" else f"{frame['file']}:{frame['line']} {frame['function']}"
+            line=f"DETAIL crash {row['exception_type']} {where}"
+        else:
+            return None
+        return line if alert_policy.DETAIL_RE.fullmatch(line) else None
+    except Exception:
+        return None
+
+
 def execute(cmd:list[str],timeout_seconds:int=600,attempts:int=1,audit_mode:str|None=None,audit_stage:str="cycle",audit_path:Path=AUDIT_PATH)->int:
     # The dashboard helper owns classified retries within one shared budget.
     dashboard_deployment=audit_mode=="dashboard" and audit_stage=="deployment"
@@ -411,10 +435,13 @@ def execute(cmd:list[str],timeout_seconds:int=600,attempts:int=1,audit_mode:str|
             return 0
     if result:
         safe_failure=parse_failure_event(result.stdout)
+        detail=None
         if not safe_failure:
             _record_cycle_failure(audit_mode,audit_stage,result,time.monotonic()-started,timed_out)
             if unlisted_blocker(result.stdout):safe_failure=UNLISTED_BLOCKER
+            if DIAGNOSTICS_ENABLED:detail=_detail_line(audit_mode,audit_stage,result,timed_out,timeout_seconds)
         print(safe_failure or "SYSTEM_FAILURE scheduled_task")
+        if detail:print(detail)
     if result and audit_mode:
         audit_stdout=UNLISTED_BLOCKER if safe_failure==UNLISTED_BLOCKER else result.stdout
         audit_result(audit_mode,audit_stage,result.returncode,audit_stdout,audit_path)

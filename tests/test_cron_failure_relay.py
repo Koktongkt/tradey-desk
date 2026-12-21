@@ -12,6 +12,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 import cron_failure_relay as relay  # noqa: E402
+from unittest.mock import patch  # noqa: E402
 
 
 class Recorder:
@@ -24,15 +25,39 @@ class Recorder:
         return self.ok
 
 
-def run_child(body, key="autotrader", sender=None, env_target=None):
+def run_child(body, key="autotrader", sender=None, env_target=None, audit_rows=None):
     with tempfile.TemporaryDirectory() as td:
         script = Path(td) / "child.py"
         script.write_text(body)
+        audit = Path(td) / "decision_audit.jsonl"
+        if audit_rows is not None:
+            audit.write_text("".join(json.dumps(r) + "\n" for r in audit_rows))
         out, err = io.StringIO(), io.StringIO()
         sender = sender or Recorder()
-        rc = relay.run([key, str(script), "--probe"], sender=sender, stdout=out, stderr=err,
-                       target=env_target or "telegram:1")
+        # Never read the real desk's candidates or write its state/ markers.
+        desk = relay.DESK_ROOT if str(relay.DESK_ROOT).startswith(tempfile.gettempdir()) else Path(td)
+        with patch.object(relay, "DESK_ROOT", desk):
+            rc = relay.run([key, str(script), "--probe"], sender=sender, stdout=out, stderr=err,
+                           target=env_target or "telegram:1", audit_path=audit)
         return rc, out.getvalue(), err.getvalue(), sender
+
+
+def audit_child(line, rc, reason, key="radar", decision="system_failure"):
+    """Child that appends its own audit row (as run_cycle does) then fails."""
+    return (
+        "import json,sys,datetime as d,pathlib\n"
+        "p=pathlib.Path(__file__).with_name('decision_audit.jsonl')\n"
+        "t=d.datetime.now(d.timezone.utc).isoformat().replace('+00:00','Z')\n"
+        f"p.open('a').write(json.dumps({{'timestamp':t,'mode':{key!r},'stage':'research',"
+        f"'decision':{decision!r},'reason':{reason!r}}})+'\\n')\n"
+        f"print({line!r})\nsys.exit({rc})\n"
+    )
+
+
+def prior(minutes_ago, decision, reason, mode="radar"):
+    import datetime as d
+    t = (d.datetime.now(d.timezone.utc) - d.timedelta(minutes=minutes_ago)).isoformat().replace("+00:00", "Z")
+    return {"timestamp": t, "mode": mode, "stage": "research", "decision": decision, "reason": reason}
 
 
 class FailureLineTests(unittest.TestCase):
@@ -75,23 +100,101 @@ class RunTests(unittest.TestCase):
         self.assertEqual(out, "Alpha Radar: No new qualified candidate (no_fresh_setup).\n")
         self.assertEqual(sender.calls, [])
 
-    def test_blocker_is_relayed_verbatim_and_exit_code_preserved(self):
+    def test_action_blocker_is_explained_and_exit_code_preserved(self):
         rc, out, _, sender = run_child(
-            "import sys\nprint('BLOCKER stale_or_unverified_research')\nsys.exit(2)\n")
+            "import sys\nprint('BLOCKER reviewer_unavailable')\nsys.exit(2)\n")
         self.assertEqual(rc, 2)
-        self.assertEqual(out, "BLOCKER stale_or_unverified_research\n")
+        self.assertEqual(out, "BLOCKER reviewer_unavailable\n")
         [(target, subject, body)] = sender.calls
         self.assertEqual(target, "telegram:1")
-        self.assertIn("Tradey autotrader", subject)
-        self.assertIn("blocked", subject)
-        self.assertIn("exit 2", subject)
-        self.assertTrue(body.startswith("BLOCKER stale_or_unverified_research\n"))
+        self.assertEqual(subject, "⚠️ Tradey autotrader: action needed (exit 2)")
+        self.assertIn("Code: BLOCKER reviewer_unavailable", body)
+        self.assertIn("Next: ", body)
         self.assertIn("hermes cron runs f6c60b34cd5c", body)
+
+    def test_gate_working_blocker_is_not_pushed_but_exit_code_kept(self):
+        for line in ("BLOCKER spread_too_wide", "BLOCKER stale_or_unverified_research",
+                     "BLOCKER broker_review:spread_too_wide", "BLOCKER consensus_hold"):
+            with self.subTest(line=line):
+                rc, out, err, sender = run_child(f"import sys\nprint({line!r})\nsys.exit(2)\n")
+                self.assertEqual((rc, out), (2, line + "\n"))
+                self.assertEqual(sender.calls, [])
+                self.assertIn("failure_relay: suppressed gate_working", err)
+
+    def test_transient_failure_pushes_only_on_third_consecutive_run(self):
+        line = "SYSTEM_FAILURE research_scout_timeout"
+        child = audit_child(line, 3, "research_scout_timeout")
+        rc, _, err, sender = run_child(child, key="radar", audit_rows=[])
+        self.assertEqual((rc, sender.calls), (3, []))
+        self.assertIn("failure_relay: suppressed transient streak=1", err)
+        rows = [prior(40, "system_failure", "research_scout_timeout"),
+                prior(20, "system_failure", "research_source_freshness_insufficient")]
+        rc, _, _, sender = run_child(child, key="radar", audit_rows=rows)
+        [(_, subject, body)] = sender.calls
+        self.assertEqual(subject, "⚠️ Tradey Alpha Radar: failing 3 runs in a row (exit 3)")
+        self.assertIn("Failing since ", body)
+        rows.insert(1, prior(30, "skipped", "no_fresh_setup"))  # healthy run resets
+        _, _, _, sender = run_child(child, key="radar", audit_rows=rows)
+        self.assertEqual(sender.calls, [])
+
+    def test_transient_without_matching_audit_row_fails_safe_to_push(self):
+        rc, _, _, sender = run_child("import sys\nprint('SYSTEM_FAILURE research_scout_timeout')\nsys.exit(3)\n",
+                                     key="radar", audit_rows=[])
+        self.assertEqual(rc, 3)
+        self.assertEqual(len(sender.calls), 1)
+
+    def test_detail_line_is_rendered_and_unsafe_detail_dropped(self):
+        rc, out, _, sender = run_child(
+            "import sys\nprint('BLOCKER unlisted_blocker_reason')\nprint('DETAIL reason candidate_not_durable')\nsys.exit(2)\n")
+        self.assertEqual(rc, 2)
+        self.assertIn("Reason code: candidate_not_durable", sender.calls[0][2])
+        _, _, _, sender = run_child(
+            "import sys\nprint('SYSTEM_FAILURE scheduled_task')\nprint('DETAIL crash KeyError autotrader.py:1721 run')\nsys.exit(1)\n")
+        self.assertIn("Crash: KeyError in autotrader.py:1721 (run)", sender.calls[0][2])
+        _, _, _, sender = run_child(
+            "import sys\nprint('SYSTEM_FAILURE scheduled_task')\nprint('DETAIL reason PA12345 secret')\nsys.exit(1)\n")
+        self.assertNotIn("PA12345", sender.calls[0][2])
+
+    def test_audit_read_failure_never_suppresses_or_changes_exit(self):
+        with patch.object(relay, "_audit_rows", side_effect=OSError("boom")):
+            rc, _, _, sender = run_child(audit_child("SYSTEM_FAILURE research_scout_timeout", 3,
+                                                     "research_scout_timeout"), key="radar", audit_rows=[])
+        self.assertEqual((rc, len(sender.calls)), (3, 1))
+
+    def test_stale_research_drought_escalates_once_per_day(self):
+        import datetime as d
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            (root / "candidates.jsonl").write_text(json.dumps(
+                {"symbol": "ABC", "researched_at": "2026-12-10T18:00:00Z"}) + "\n")
+            child = "import sys\nprint('BLOCKER stale_or_unverified_research')\nsys.exit(2)\n"
+            now = d.datetime(2026, 12, 21, 17, 0, tzinfo=d.timezone.utc)
+            sends = []
+            for _ in range(2):
+                with patch.object(relay, "DESK_ROOT", root), patch.object(relay, "_now", return_value=now):
+                    rc, _, _, sender = run_child(child)
+                self.assertEqual(rc, 2)
+                sends.append(sender.calls)
+            [(_, subject, body)] = sends[0]
+            self.assertIn("no fresh research", subject)
+            self.assertIn("sessions", body)
+            self.assertEqual(sends[1], [])  # once per ET day
+
+    def test_stale_research_with_recent_candidate_stays_quiet(self):
+        import datetime as d
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            (root / "candidates.jsonl").write_text(json.dumps(
+                {"symbol": "ABC", "researched_at": "2026-12-21T15:00:00Z"}) + "\n")
+            now = d.datetime(2026, 12, 21, 17, 0, tzinfo=d.timezone.utc)
+            with patch.object(relay, "DESK_ROOT", root), patch.object(relay, "_now", return_value=now):
+                _, _, _, sender = run_child("import sys\nprint('BLOCKER stale_or_unverified_research')\nsys.exit(2)\n")
+            self.assertEqual(sender.calls, [])
 
     def test_system_failure_subject(self):
         rc, _, _, sender = run_child("import sys\nprint('SYSTEM_FAILURE exit_stage')\nsys.exit(4)\n")
         self.assertEqual(rc, 4)
-        self.assertIn("system failure", sender.calls[0][1])
+        self.assertIn("action needed", sender.calls[0][1])
 
     def test_unrecognized_output_is_withheld(self):
         rc, out, _, sender = run_child(
@@ -101,7 +204,7 @@ class RunTests(unittest.TestCase):
         [(_, subject, body)] = sender.calls
         self.assertNotIn("hunter2", subject + body)
         self.assertNotIn("PKABC", subject + body)
-        self.assertIn("SYSTEM_FAILURE unrecognized_output", body)
+        self.assertIn("Code: SYSTEM_FAILURE unrecognized_output", body)
 
     def test_crash_without_output_still_alerts(self):
         rc, _, _, sender = run_child("raise SystemExit(3)\n")
@@ -180,6 +283,7 @@ class WiringTests(unittest.TestCase):
         "cron/dashboard_mcp.sh": "dashboard_mcp", "cron/reconcile.sh": "reconcile",
         "cron/url_safety_check.sh": "url_safety",
         "cron/reviewer_preflight.sh": "reviewer_preflight",
+        "cron/gate_patterns.sh": "gate_patterns",
         "scripts/tradey_watchdog_mechanical.sh": "watchdog_mechanical",
         "scripts/tradey_watchdog_daily.sh": "watchdog_daily",
     }

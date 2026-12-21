@@ -16,6 +16,11 @@ import run_cycle
 ET = ZoneInfo("America/New_York")
 
 
+def first(stdout):
+    lines = [line for line in stdout.splitlines() if line.strip()]
+    return lines[0] if lines else ""
+
+
 def at(y, mo, d, h, mi):
     return dt.datetime(y, mo, d, h, mi, tzinfo=ET)
 
@@ -112,7 +117,7 @@ class CycleFailureDiagnosticsTests(unittest.TestCase):
             failed = subprocess.CompletedProcess(["x"], 1, "", self._tb(td))
             code, stdout, audit = self._execute(td, failed)
             self.assertEqual(code, 1)
-            self.assertEqual(stdout.strip(), "SYSTEM_FAILURE scheduled_task")  # public contract unchanged
+            self.assertEqual(first(stdout), "SYSTEM_FAILURE scheduled_task")  # public contract unchanged
             audit_row = json.loads(audit.read_text())
             self.assertEqual(audit_row["decision"], "failed")
             self.assertNotIn("reason", audit_row)
@@ -176,7 +181,7 @@ class CycleFailureDiagnosticsTests(unittest.TestCase):
             os.mkdir(Path(td) / "private", 0o700)
             failed = subprocess.CompletedProcess(["x"], 2, "BLOCKER candidate_not_durable\n", "")
             code, stdout, audit = self._execute(td, failed)
-            self.assertEqual((code, stdout.strip()), (2, "BLOCKER unlisted_blocker_reason"))
+            self.assertEqual((code, first(stdout)), (2, "BLOCKER unlisted_blocker_reason"))
             audit_row = json.loads(audit.read_text())
             self.assertEqual((audit_row["decision"], audit_row["reason"]), ("blocked", "unlisted_blocker_reason"))
             (row,) = self._rows(td)
@@ -192,10 +197,42 @@ class CycleFailureDiagnosticsTests(unittest.TestCase):
             with self.subTest(line=line), tempfile.TemporaryDirectory() as td:
                 os.mkdir(Path(td) / "private", 0o700)
                 code, stdout, _ = self._execute(td, subprocess.CompletedProcess(["x"], 2, line, ""))
-                self.assertEqual((code, stdout.strip()), (2, "SYSTEM_FAILURE scheduled_task"))
+                self.assertEqual((code, first(stdout)), (2, "SYSTEM_FAILURE scheduled_task"))
                 (row,) = self._rows(td)
                 self.assertNotIn("ab12", json.dumps(row))
                 self.assertNotIn("deadbeef", json.dumps(row))
+
+    def test_failure_path_adds_one_strict_detail_line_when_enabled(self):
+        cases = (
+            (subprocess.CompletedProcess(["x"], 2, "BLOCKER candidate_not_durable\n", ""), None,
+             ["BLOCKER unlisted_blocker_reason", "DETAIL reason candidate_not_durable"]),
+            (None, subprocess.TimeoutExpired(["x"], 600),
+             ["SYSTEM_FAILURE scheduled_task", "DETAIL timeout 600"]),
+            (subprocess.CompletedProcess(["x"], 2, "BLOCKER deadbeefcafe0011\n", ""), None,
+             ["SYSTEM_FAILURE scheduled_task"]),  # nothing safe to add
+            (subprocess.CompletedProcess(["x"], 2, "BLOCKER spread_too_wide\n", ""), None,
+             ["BLOCKER spread_too_wide"]),  # typed lines need no detail
+        )
+        for result, side_effect, expected in cases:
+            with self.subTest(expected=expected), tempfile.TemporaryDirectory() as td:
+                os.mkdir(Path(td) / "private", 0o700)
+                _, stdout, _ = self._execute(td, result, side_effect=side_effect)
+                self.assertEqual(stdout.splitlines(), expected)
+        with tempfile.TemporaryDirectory() as td:
+            os.mkdir(Path(td) / "private", 0o700)
+            _, stdout, _ = self._execute(td, subprocess.CompletedProcess(["x"], 1, "", self._tb(td)))
+            self.assertEqual(stdout.splitlines(),
+                             ["SYSTEM_FAILURE scheduled_task", "DETAIL crash KeyError autotrader.py:1721 run"])
+            import alert_policy
+            self.assertEqual(alert_policy.parse_detail(stdout),
+                             ("crash", "KeyError", "autotrader.py:1721 run"))
+
+    def test_detail_line_absent_outside_scheduled_process(self):
+        with tempfile.TemporaryDirectory() as td:
+            os.mkdir(Path(td) / "private", 0o700)
+            _, stdout, _ = self._execute(td, subprocess.CompletedProcess(["x"], 2, "BLOCKER candidate_not_durable\n", ""),
+                                         enabled=False)
+            self.assertEqual(stdout.splitlines(), ["BLOCKER unlisted_blocker_reason"])
 
     def test_identifier_shaped_tokens_are_never_recorded(self):
         with tempfile.TemporaryDirectory() as td:
@@ -219,7 +256,7 @@ class CycleFailureDiagnosticsTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             os.mkdir(Path(td) / "private", 0o700)
             code, stdout, _ = self._execute(td, side_effect=subprocess.TimeoutExpired(["x"], 600))
-            self.assertEqual((code, stdout.strip()), (124, "SYSTEM_FAILURE scheduled_task"))
+            self.assertEqual((code, first(stdout)), (124, "SYSTEM_FAILURE scheduled_task"))
             (row,) = self._rows(td)
             self.assertTrue(row["timed_out"])
             self.assertEqual(row["returncode"], 124)
@@ -229,7 +266,7 @@ class CycleFailureDiagnosticsTests(unittest.TestCase):
             os.mkdir(Path(td) / "private", 0o700)
             failed = subprocess.CompletedProcess(["x"], 2, "BLOCKER spread_too_wide\n", "")
             code, stdout, _ = self._execute(td, failed)
-            self.assertEqual((code, stdout.strip()), (2, "BLOCKER spread_too_wide"))
+            self.assertEqual((code, first(stdout)), (2, "BLOCKER spread_too_wide"))
             self.assertEqual(self._rows(td), [])
 
     def test_diagnostic_write_failure_never_changes_outcome(self):
@@ -238,7 +275,7 @@ class CycleFailureDiagnosticsTests(unittest.TestCase):
             failed = subprocess.CompletedProcess(["x"], 1, "", self.TRACEBACK)
             with patch("run_cycle._append_cycle_failure_row", side_effect=OSError("disk full")):
                 code, stdout, _ = self._execute(td, failed)
-            self.assertEqual((code, stdout.strip()), (1, "SYSTEM_FAILURE scheduled_task"))
+            self.assertEqual((code, first(stdout)), (1, "SYSTEM_FAILURE scheduled_task"))
 
     def test_symlinked_diagnostic_path_is_not_followed(self):
         with tempfile.TemporaryDirectory() as td:

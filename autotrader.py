@@ -319,8 +319,12 @@ def derive_technical_levels(entry:Any,bars:Any,setup_type:str,assigned_rubric:st
     return {"stop":round(stop,2),"target":round(target,2),"atr_14":round(atr,4),"level_method":method},[]
 
 
-def build_canonical_proposal(candidate:dict[str,Any],snapshot:dict[str,Any],cfg:dict[str,Any],managed_exposure_usd:float, *, pending_proof=None)->tuple[dict[str,Any]|None,list[str]]:
-    """Build one immutable BUY proposal from broker ask and fixed risk limits."""
+def build_canonical_proposal(candidate:dict[str,Any],snapshot:dict[str,Any],cfg:dict[str,Any],managed_exposure_usd:float, *, pending_proof=None, details:dict[str,Any]|None=None)->tuple[dict[str,Any]|None,list[str]]:
+    """Build one immutable BUY proposal from broker ask and fixed risk limits.
+
+    ``details`` (optional, private diagnostics only) receives measured inputs
+    behind a rejection; it never changes the returned proposal or errors.
+    """
     reserved = Decimal(0)
     if pending_proof is not None:
         import pending_policy
@@ -339,7 +343,10 @@ def build_canonical_proposal(candidate:dict[str,Any],snapshot:dict[str,Any],cfg:
     if level_errors or levels is None:return None,level_errors
     stop_d,target_d=Decimal(str(levels["stop"])),Decimal(str(levels["target"]))
     risk_per_share=entry-stop_d
-    if risk_per_share<=0 or target_d<=entry:return None,["invalid_stop_or_target"]
+    if risk_per_share<=0 or target_d<=entry:
+        if details is not None:
+            details["invalid_stop_or_target"]={"entry":float(entry),"stop":float(stop_d),"target":float(target_d),"level_method":levels.get("level_method")}
+        return None,["invalid_stop_or_target"]
     symbol=str(candidate.get("symbol") or "").upper()
     if not symbol.isalpha():return None,["invalid_symbol"]
     try:
@@ -352,7 +359,15 @@ def build_canonical_proposal(candidate:dict[str,Any],snapshot:dict[str,Any],cfg:
     position_headroom=max(Decimal("0"),position_cap-current)
     quantities=(int(risk_cap/risk_per_share),int(position_headroom/entry),int(account_headroom/entry),int(cash/entry),int(buying_power/entry))
     quantity=min(quantities)
-    if quantity<1:return None,["whole_share_unaffordable"]
+    if quantity<1:
+        if details is not None:
+            limits=dict(zip(("risk","position","account","cash","buying_power"),quantities))
+            details["whole_share_unaffordable"]={
+                "ask":float(entry),"risk_per_share":float(risk_per_share),
+                "position_cap_usd":float(position_cap),"max_planned_risk_per_trade_usd":float(risk_cap),
+                "max_shares_by_limit":limits,"binding_limit":min(limits,key=lambda name:limits[name]),
+            }
+        return None,["whole_share_unaffordable"]
     proposal={
         "action":"BUY","symbol":symbol,"quantity":quantity,"order_type":"limit",
         "limit_price":float(entry),"stop":float(stop_d),"target":float(target_d),
@@ -692,6 +707,49 @@ def record_blocker_diagnostics(
     try:
         for row in blocker_diagnostics_rows(stage, symbol, action, errors, details):
             append_jsonl(base / "blocker_diagnostics.jsonl", row)
+    except Exception:
+        pass
+
+
+GATE_EVENTS_FILE = "gate_events.jsonl"
+
+
+def _append_gate_event_row(base: Path, row: dict[str, Any]) -> None:
+    # Plain owner-only file, never the SQLite trading journal (see private_telemetry).
+    from private_telemetry import append_private_row
+    append_private_row(base.parent, base.name, GATE_EVENTS_FILE, row)
+
+
+def record_gate_event(
+    stage: str, reasons: list[Any], candidate: Any,
+    measured: Any = None, dry_run: bool = False,
+) -> None:
+    """One private row per blocked cycle, linked to its research candidate.
+
+    Monitoring only (weekly gate-pattern check): never printed, never read by
+    the public dashboard, never consulted by any trading decision. Best
+    effort: a write failure can never change the cycle's outcome. ``measured``
+    may be a zero-argument callable so building it also stays inside the guard.
+    """
+    try:
+        if callable(measured):
+            measured = measured()
+        names = [str(reason) for reason in reasons if reason]
+        if not names:
+            return
+        source = candidate if isinstance(candidate, dict) else {}
+        row: dict[str, Any] = {"timestamp": utcnow(), "stage": stage, "reasons": names}
+        symbol = source.get("symbol")
+        if isinstance(symbol, str) and symbol:
+            row["symbol"] = symbol.upper()
+        for key in ("candidate_id", "dossier_hash"):
+            if isinstance(source.get(key), str):
+                row[key] = source[key]
+        if measured:
+            picked = {name: measured[name] for name in names if isinstance(measured.get(name), dict)}
+            if picked:
+                row["measured"] = json.loads(json.dumps(picked, default=str, allow_nan=False))
+        _append_gate_event_row(ROOT / ("test_artifacts" if dry_run else "private"), row)
     except Exception:
         pass
 
@@ -1648,6 +1706,11 @@ def _run_locked(args: argparse.Namespace) -> int:
         candidate=candidates[-1]
         age=research_age_minutes(candidate)
         if age is None or not research_acceptable(candidate,cfg,age,allow_stale=args.live_dry_run):
+            record_gate_event("research_freshness",["stale_or_unverified_research"],candidate,
+                lambda:{"stale_or_unverified_research":{"research_age_minutes":None if age is None else round(age,1),
+                 "max_research_age_minutes":cfg.get("max_research_age_minutes"),
+                 "sources":len(candidate.get("sources") or []),"sources_verified":bool(candidate.get("sources_verified_at"))}},
+                dry_run=args.live_dry_run)
             print("BLOCKER stale_or_unverified_research"); return 2
         from earnings_spending import is_spent
         if is_spent(candidate,ledger):
@@ -1662,16 +1725,19 @@ def _run_locked(args: argparse.Namespace) -> int:
             try:
                 entry_decision=require_entry_allowance(ROOT,candidate)
             except RuntimeError as error:
+                record_gate_event("entry_policy",[str(error)],candidate,dry_run=args.live_dry_run)
                 print("BLOCKER " + str(error)); return 2
             if entry_decision.outcome=='reopening_pending':
                 reopening_claim=_verified_reopening_claim(ROOT,candidate)
                 if reopening_claim is None:
+                    record_gate_event("entry_policy",["reopening_claim_unverified"],candidate,dry_run=args.live_dry_run)
                     print("BLOCKER reopening_claim_unverified"); return 2
             elif entry_decision.outcome=='skip' and entry_decision.reason=='already_reviewed':
                 # Policy v3 reports a completed dossier as a skip: same healthy
                 # schedule skip as the legacy path below, never a BLOCKER.
                 print("DECISION skipped already_reviewed"); return 0
             elif entry_decision.outcome!='eligible':
+                record_gate_event("entry_policy",[str(entry_decision.reason)],candidate,dry_run=args.live_dry_run)
                 print("BLOCKER " + str(entry_decision.reason)); return 2
         if (not args.live_dry_run and reopening_claim is None
                 and dossier_already_reviewed(candidate,reviews_path)):
@@ -1680,19 +1746,24 @@ def _run_locked(args: argparse.Namespace) -> int:
             snapshot=_broker_bridge("snapshot",{"symbol":candidate["symbol"], "earnings_event_at":candidate.get("earnings_event_at"), "planned_exit_at":candidate.get("planned_exit_at"), "earnings_blackout_sessions":cfg.get("earnings_blackout_sessions",2)})
         except Exception as error:
             message,code=snapshot_failure(error)
+            if message.startswith("BLOCKER "):
+                record_gate_event("snapshot",[message.split(" ",1)[1]],candidate,dry_run=args.live_dry_run)
             print(message); return code
         immutable=authoritative_bundle(candidate,snapshot,utcnow())
         snapshot=immutable["broker_snapshot"]
         try:
             preexisting_symbols=load_baseline_symbols(ROOT/"private"/"broker_baseline.json")
         except RuntimeError as error:
+            record_gate_event("baseline",[str(error)],candidate,dry_run=args.live_dry_run)
             print("BLOCKER " + str(error)); return 2
         exposure,scope_errors=managed_exposure(snapshot.get("positions") or [],read_jsonl(ROOT/"trade_journal.jsonl"))
     immutable=authoritative_bundle(candidate,snapshot,snapshot.get("captured_at",utcnow()))
     private_id=hashlib.sha256(json.dumps(immutable,sort_keys=True).encode()).hexdigest()[:16]
+    dry=bool(args.dry_run_fixture or args.live_dry_run)
     if pending_policy.enabled(cfg) and not (args.dry_run_fixture or args.live_dry_run):
         try: proof = pending_policy.qualify(ROOT, snapshot, _broker_bridge)
         except RuntimeError as error:
+            record_gate_event("pending_qualification",["managed_reconciliation",str(error)],candidate,dry_run=dry)
             print("BLOCKER managed_reconciliation:" + str(error)); return 2
     proof_args = {"pending_proof": proof} if proof is not None else {}
     if policy_version and reopening_claim is None:
@@ -1700,6 +1771,7 @@ def _run_locked(args: argparse.Namespace) -> int:
         # truth never reaches sizing, wrappers or paid review.
         gate_errors=sorted(set(buy_eligibility_errors(candidate.get("symbol"),snapshot,**proof_args)))
         if gate_errors:
+            record_gate_event("eligibility",gate_errors,candidate,dry_run=dry)
             print("BLOCKER " + ",".join(gate_errors)); return 2
     if reopening_claim is not None:
         # Two-phase transition (controller ruling): a verified provisional
@@ -1709,23 +1781,29 @@ def _run_locked(args: argparse.Namespace) -> int:
         # review — no same-run replacement dossier, no rebind, and the grant
         # ID is never paid-review permission. The next bounded Radar run
         # regenerates research bound to the new allowance via existing intake.
-        proposal,proposal_errors=build_canonical_proposal(candidate,snapshot,cfg,exposure,**proof_args)
+        proposal_details:dict[str,Any]={}
+        proposal,proposal_errors=build_canonical_proposal(candidate,snapshot,cfg,exposure,details=proposal_details,**proof_args)
         if proposal_errors or proposal is None:
+            record_gate_event("proposal",proposal_errors,candidate,proposal_details,dry_run=dry)
             print("BLOCKER " + ",".join(proposal_errors)); return 2
         daily=_daily_order_count(ledger)
         precheck,precheck_details=pre_review_validation(proposal,snapshot,cfg,daily,exposure,preexisting_symbols,**proof_args)
         precheck=sorted(set(precheck))
         if precheck:
             record_blocker_diagnostics("precheck",proposal.get("symbol"),proposal.get("action"),precheck,precheck_details,dry_run=args.dry_run_fixture or args.live_dry_run)
+            record_gate_event("precheck",precheck,candidate,precheck_details,dry_run=dry)
             print("BLOCKER " + ",".join(precheck)); return 2
         from opportunity_admin import commit_reopening_claim, OpportunityAdminError
         try:
             commit_reopening_claim(ROOT,reopening_claim,dossier_hash=str(candidate.get("dossier_hash")),now=dt.datetime.now(dt.timezone.utc))
         except (OpportunityAdminError,RuntimeError) as error:
+            record_gate_event("reopening_commit",["reopening_commit",str(error)],candidate,dry_run=dry)
             print("BLOCKER reopening_commit:" + str(error)); return 2
         print("DECISION reopening_committed"); return 0
-    proposal,proposal_errors=build_canonical_proposal(candidate,snapshot,cfg,exposure,**proof_args)
+    proposal_details={}
+    proposal,proposal_errors=build_canonical_proposal(candidate,snapshot,cfg,exposure,details=proposal_details,**proof_args)
     if proposal_errors or proposal is None:
+        record_gate_event("proposal",proposal_errors,candidate,proposal_details,dry_run=dry)
         print("BLOCKER " + ",".join(proposal_errors)); return 2
     daily=_daily_order_count(ledger)
     precheck,precheck_details=pre_review_validation(proposal,snapshot,cfg,daily,exposure,preexisting_symbols,**proof_args)
@@ -1734,6 +1812,7 @@ def _run_locked(args: argparse.Namespace) -> int:
         if "near_term_earnings" in precheck:
             persist_rejection(ledger,rejection(candidate,"precheck",utcnow()),append_jsonl)
         record_blocker_diagnostics("precheck",proposal.get("symbol"),proposal.get("action"),precheck,precheck_details,dry_run=args.dry_run_fixture or args.live_dry_run)
+        record_gate_event("precheck",precheck,candidate,precheck_details,dry_run=dry)
         print("BLOCKER " + ",".join(precheck)); return 2
     if not args.dry_run_fixture:
         review_bundle=build_review_bundle(candidate,snapshot,proposal)
@@ -1750,6 +1829,9 @@ def _run_locked(args: argparse.Namespace) -> int:
     if not con["approved"]:
         row={"timestamp":utcnow(),"status":"rejected","reason":con["reason"],"evidence_id":private_id,"symbol":proposal["symbol"],"action":proposal["action"],"reviews":[_sanitize_review(x) for x in reviews]}
         append_jsonl(ledger,{**row,**lineage}); append_jsonl(disagreements_path,row)
+        record_gate_event("review",[con["reason"]],candidate,
+            lambda:{con["reason"]:{"decisions":[r.get("decision") if isinstance(r,dict) else None for r in reviews],
+                            "reviewer_confidences":con.get("reviewer_confidences")}},dry_run=dry)
         print("BLOCKER " + con["reason"]); return 2
     attempt=None
     if policy_version:
@@ -1762,6 +1844,7 @@ def _run_locked(args: argparse.Namespace) -> int:
             else:
                 attempt=_authorize_current_attempt(ROOT,candidate,proposal["proposal_hash"],private_id)
         except RuntimeError:
+            record_gate_event("attempt_authorization",["current_attempt_unauthorized"],candidate,dry_run=dry)
             print("BLOCKER current_attempt_unauthorized"); return 2
     plan=normalize_order_metrics({k:con["order"].get(k) for k in con["order"] if k not in BROKER_FIELDS})
     daily=_daily_order_count(ledger)
@@ -1775,6 +1858,7 @@ def _run_locked(args: argparse.Namespace) -> int:
         reason=errors + blockers + (["dry_run_no_execution"] if args.dry_run_fixture else []) + (["live_dry_run_no_execution"] if args.live_dry_run else [])
         if errors:
             record_blocker_diagnostics("final_validation",plan.get("symbol"),plan.get("action"),sorted(set(errors)),final_details,dry_run=args.dry_run_fixture or args.live_dry_run)
+        record_gate_event("final_validation",reason,candidate,final_details,dry_run=dry)
         spending = rejection(candidate,"final_validation",utcnow()) if "near_term_earnings" in errors else {}
         rejected={**proposed,**spending,"timestamp":utcnow(),"status":"rejected","reason":reason}
         if spending:persist_rejection(ledger,rejected,append_jsonl)
@@ -1799,6 +1883,7 @@ def _run_locked(args: argparse.Namespace) -> int:
         if fresh_errors:
             fresh_errors=sorted(set(fresh_errors))
             record_blocker_diagnostics("broker_review",plan.get("symbol"),plan.get("action"),fresh_errors,fresh_details)
+            record_gate_event("broker_review",fresh_errors,candidate,fresh_details,dry_run=dry)
             spending = rejection(candidate,"broker_review",utcnow()) if "near_term_earnings" in fresh_errors else {}
             rejected={**proposed,**spending,"timestamp":utcnow(),"status":"rejected","reason":fresh_errors}
             if spending:persist_rejection(ledger,rejected,append_jsonl)

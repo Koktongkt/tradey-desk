@@ -81,7 +81,10 @@
    "test_single_share_cap",
    "test_market_calendar",
    "test_cycle_reliability",
-   "test_reviewer_preflight"
+   "test_reviewer_preflight",
+   "test_alert_policy",
+   "test_gate_events",
+   "test_gate_patterns"
   ],
   "scenario": [
    "test_autotrader_reconciliation",

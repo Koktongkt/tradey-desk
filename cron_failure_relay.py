@@ -14,10 +14,17 @@ generic notice is not sent twice.
 Only a strict typed event line, or one of a few fixed watchdog sentences, is
 ever forwarded. Anything else is withheld and replaced with
 ``SYSTEM_FAILURE unrecognized_output``; the raw text stays in the local run
-record (``hermes cron runs <job_id>``).
+record (``hermes cron runs <job_id>``). A strict ``DETAIL`` second line from
+run_cycle (reason codes / crash class+frame / timeout) may be rendered too.
+
+Pushes are tiered by ``alert_policy``: safety gates working as designed are
+not pushed, transient research hiccups push only when they persist, and
+everything else (including unknown codes) pushes with a plain-English
+explanation. Exit codes and run records are never changed by tiering.
 """
 from __future__ import annotations
 
+import datetime as dt
 import os
 import re
 import shutil
@@ -26,6 +33,11 @@ import subprocess
 import sys
 from pathlib import Path
 from typing import Callable, TextIO
+
+import alert_policy
+
+DESK_ROOT = Path(__file__).resolve().parent
+DEFAULT_AUDIT_PATH = DESK_ROOT / "decision_audit.jsonl"
 
 # key -> (Hermes job id, alert label)
 JOBS: dict[str, tuple[str, str]] = {
@@ -37,6 +49,7 @@ JOBS: dict[str, tuple[str, str]] = {
     "reconcile": ("7e5a16664f77", "Tradey reconciliation"),
     "url_safety": ("8793a5b0d36f", "Tradey URL-safety check"),
     "reviewer_preflight": ("9a7afefdaa2c", "Tradey reviewer preflight"),
+    "gate_patterns": ("b65abea51a90", "Tradey weekly gate check"),
     "watchdog_mechanical": ("0e253ac0f988", "Tradey watchdog (mechanical)"),
     "watchdog_daily": ("3682feeaa974", "Tradey watchdog (daily)"),
 }
@@ -77,12 +90,92 @@ def failure_line(stdout: str, key: str | None = None) -> str | None:
     return None if any(_credential_like(token) for token in tokens) else first
 
 
-def compose(key: str, returncode: int, stdout: str) -> tuple[str, str]:
+def _audit_rows(path: Path) -> list[dict]:
+    """Decision-audit rows for streak counting (bounded tail; malformed lines skipped)."""
+    import json
+    rows = []
+    with path.open("rb") as handle:
+        handle.seek(0, 2)
+        size = handle.tell()
+        handle.seek(max(0, size - 256_000))
+        data = handle.read().decode("utf-8", "replace").splitlines()
+    for raw in data[1:] if size > 256_000 else data:
+        try:
+            value = json.loads(raw)
+        except ValueError:
+            continue
+        if isinstance(value, dict):
+            rows.append(value)
+    return rows
+
+
+def _now() -> dt.datetime:
+    return dt.datetime.now(dt.timezone.utc)
+
+
+def _newest_candidate() -> dict | None:
+    rows = _audit_rows(DESK_ROOT / "candidates.jsonl")
+    return rows[-1] if rows else None
+
+
+def _drought_alert(key: str, returncode: int, line: str | None) -> tuple[str, str] | None:
+    """Escalate silent stale research once per ET day when research has dried up.
+
+    ``stale_or_unverified_research`` is a working gate run to run, but if no new
+    candidate has appeared for >= 2 trading sessions the radar may be paused or
+    silently broken. Any error here keeps the gate suppression (no exception).
+    """
+    if key != "autotrader" or "stale_or_unverified_research" not in alert_policy.tokens(line):
+        return None
+    try:
+        now = _now()
+        sessions = alert_policy.research_drought_sessions(_newest_candidate(), now)
+        if not sessions:
+            return None
+        today = now.astimezone(alert_policy.ET).date().isoformat()
+        marker = DESK_ROOT / "state" / "research_drought_alert.date"
+        if marker.exists() and marker.read_text().strip() == today:
+            return None
+        marker.parent.mkdir(exist_ok=True)
+        marker.write_text(today)
+    except Exception:
+        return None
+    job_id, label = JOBS[key]
+    return (f"⚠️ {label}: no fresh research for {sessions} sessions (exit {returncode})",
+            f"No new research candidate has been produced for {sessions} trading sessions, "
+            "so the autotrader has had nothing it is allowed to trade.\n"
+            f"Next: Check that the Alpha Radar job is enabled and running (hermes cron runs {JOBS['radar'][0]}).\n"
+            f"Code: {line}\nDetails: hermes cron runs {job_id}")
+
+
+def compose(key: str, returncode: int, stdout: str, *, audit_path: Path | None = None,
+            run_started: "dt.datetime | None" = None) -> tuple[str, str] | tuple[None, str]:
+    """(subject, body) to push, or (None, reason) when tiering suppresses the push.
+
+    Any error while reading the audit ledger fails safe to pushing.
+    """
     job_id, label = JOBS[key]
     line = failure_line(stdout, key)
-    kind = KINDS.get(line.split(" ", 1)[0], "failed") if line else "failed"
-    body = line or UNRECOGNIZED
-    return f"⚠️ {label}: {kind} (exit {returncode})", f"{body}\nDetails: hermes cron runs {job_id}"
+    tier = alert_policy.classify(line, key)
+    detail = alert_policy.parse_detail(stdout) if line else None
+    streak = None
+    intermittent = False
+    if tier == "gate":
+        return _drought_alert(key, returncode, line) or (None, "gate_working")
+    if tier == "transient":
+        try:
+            rows = _audit_rows(audit_path or DEFAULT_AUDIT_PATH)
+            streak = alert_policy.transient_streak(rows, key, run_started or _now())
+            intermittent = streak is not None and alert_policy.intermittent_should_alert(rows, key)
+        except Exception:
+            streak = None
+        if streak is None:
+            tier = "action"  # cannot prove persistence: fail safe and push
+        elif not (alert_policy.transient_should_alert(streak.count, key) or intermittent):
+            return None, f"transient streak={streak.count}"
+        elif alert_policy.transient_should_alert(streak.count, key):
+            intermittent = False  # the streak message is the more specific one
+    return alert_policy.render(label, job_id, returncode, line, tier, detail, streak, intermittent=intermittent)
 
 
 def _hermes_bin() -> str:
@@ -122,7 +215,8 @@ def _deliver(spec: str, subject: str, body: str, sender: Callable[[str, str, str
 
 
 def run(argv: list[str], *, sender: Callable[[str, str, str], bool] = send,
-        stdout: TextIO = sys.stdout, stderr: TextIO = sys.stderr, target: str | None = None) -> int:
+        stdout: TextIO = sys.stdout, stderr: TextIO = sys.stderr, target: str | None = None,
+        audit_path: Path | None = None) -> int:
     target = target or os.environ.get("TRADEY_FAILURE_TARGET") or DEFAULT_TARGET
     if len(argv) < 2 or argv[0] not in JOBS:
         stdout.write(MISCONFIGURED + "\n")
@@ -130,6 +224,7 @@ def run(argv: list[str], *, sender: Callable[[str, str, str], bool] = send,
         _deliver(target, "⚠️ Tradey cron: relay misconfigured", MISCONFIGURED, sender, stderr)
         return 2
     key, entry, *rest = argv
+    run_started = dt.datetime.now(dt.timezone.utc)
     proc = subprocess.Popen([sys.executable, entry, *rest], stdout=subprocess.PIPE, text=True)
 
     def forward(signum, _frame):
@@ -146,8 +241,18 @@ def run(argv: list[str], *, sender: Callable[[str, str, str], bool] = send,
     stdout.flush()
     returncode = proc.returncode if proc.returncode >= 0 else 128 - proc.returncode
     if returncode != 0:
-        subject, body = compose(key, returncode, output or "")
-        _deliver(target, subject, body, sender, stderr)
+        try:
+            subject, body = compose(key, returncode, output or "", audit_path=audit_path,
+                                    run_started=run_started)
+        except Exception:
+            # Tiering/rendering must never swallow an alert.
+            subject, body = (f"⚠️ {JOBS[key][1]}: action needed (exit {returncode})",
+                             f"Code: {UNRECOGNIZED}\nDetails: hermes cron runs {JOBS[key][0]}")
+        if subject is None:
+            stderr.write(f"failure_relay: suppressed {body}\n")
+            stderr.flush()
+        else:
+            _deliver(target, subject, body, sender, stderr)
     return returncode
 
 
