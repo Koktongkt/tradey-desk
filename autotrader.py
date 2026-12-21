@@ -1667,6 +1667,10 @@ def _run_locked(args: argparse.Namespace) -> int:
                 reopening_claim=_verified_reopening_claim(ROOT,candidate)
                 if reopening_claim is None:
                     print("BLOCKER reopening_claim_unverified"); return 2
+            elif entry_decision.outcome=='skip' and entry_decision.reason=='already_reviewed':
+                # Policy v3 reports a completed dossier as a skip: same healthy
+                # schedule skip as the legacy path below, never a BLOCKER.
+                print("DECISION skipped already_reviewed"); return 0
             elif entry_decision.outcome!='eligible':
                 print("BLOCKER " + str(entry_decision.reason)); return 2
         if (not args.live_dry_run and reopening_claim is None

@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """Timezone-aware silent cron entry point."""
 from __future__ import annotations
-import argparse,datetime as dt,re,subprocess,sys
+import argparse,datetime as dt,json,os,re,stat,subprocess,sys,time
 from pathlib import Path
 from zoneinfo import ZoneInfo
 from durable_jsonl import append_jsonl, DurableAppendError
+import market_calendar
 ROOT=Path(__file__).resolve().parent
 NY=ZoneInfo("America/New_York")
 AUDIT_PATH=ROOT/"decision_audit.jsonl"
@@ -93,6 +94,8 @@ ALLOWED_FAILURE_TOKENS=frozenset({
     # reopening-commit surfaces. Skip/block classifications only — never
     # success labels and never market-condition retry-allowlist entries.
     "position_already_held","unchanged_opportunity","current_attempt_unauthorized",
+    "opportunity_candidate_baseline_mismatch","unknown_history_unreconciled",
+    "unlisted_blocker_reason",
     "dossier_binding_missing","historical_binding_missing","event_binding_missing",
     "opportunity_identity_unknown","opportunity_identity_conflict","policy_not_activated",
     "opportunity_policy_not_activated","reopening_claim_unverified","reopening_claim_pending",
@@ -241,14 +244,129 @@ def in_window(mode:str,now:dt.datetime|None=None)->bool:
     if n.weekday()>4:return False
     t=n.time()
     windows={"premarket":(dt.time(7,0),dt.time(9,25)),"market":(dt.time(9,30),dt.time(16,0)),"postclose":(dt.time(16,10),dt.time(17,30)),"dashboard":(dt.time(9,30),dt.time(18,0))}
-    lo,hi=windows[mode];return lo<=t<=hi
+    lo,hi=windows[mode]
+    if mode in {"premarket","market","postclose"}:
+        # Exchange-calendar narrowing only (holidays, 13:00 early closes); the
+        # broker calendar inside the autotrader stays the authoritative gate.
+        close=market_calendar.regular_close(n.date())
+        if close is None:return False
+        if mode=="market" and close<hi:
+            # Early close: exclusive bound so no new cycle starts at the bell.
+            return lo<=t<close
+    return lo<=t<=hi
+
+CYCLE_FAILURE_DIAGNOSTICS="cycle_failure_diagnostics.jsonl"
+# Enabled only when run_cycle.py is the executed program (__main__); never as an import or
+# test side effect, so deterministic suites cannot write operational private state.
+DIAGNOSTICS_ENABLED=False
+_TOKEN_RE=re.compile(r"[a-z][a-z0-9_]{0,63}")
+# Digit-free snake_case only: rejects hashes, account/key fragments and ids.
+_REASON_CODE_RE=re.compile(r"[a-z]+(?:_[a-z]+)+")
+_EXCEPTION_RE=re.compile(r"((?:[a-z_][a-z0-9_]*\.)*[A-Z][A-Za-z0-9]*(?:Error|Exception|Exit|Interrupt|Warning|Expired|Timeout))(?::|$)")
+_FRAME_RE=re.compile(r'^\s*File "([^"]+)", line (\d{1,7}), in ([A-Za-z_<>][A-Za-z0-9_<>]{0,63})$')
+_KNOWN_PREFIXES=frozenset({"BLOCKER","AUTH_FAILURE","SYSTEM_FAILURE","DECISION","ORDER","TRADE","EXIT_SUBMITTED","EXIT_DEFERRED","ALERT"})
+UNLISTED_BLOCKER="BLOCKER unlisted_blocker_reason"
+
+
+def _append_cycle_failure_row(root:Path,row:dict)->None:
+    """Owner-only, no-follow private telemetry file; never an operational ledger."""
+    root_fd=os.open(root,os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW)
+    try:
+        try:os.mkdir("private",mode=0o700,dir_fd=root_fd)
+        except FileExistsError:pass
+        directory=os.open("private",os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW,dir_fd=root_fd)
+        try:
+            info=os.fstat(directory)
+            if info.st_uid!=os.geteuid() or stat.S_IMODE(info.st_mode)!=0o700:return
+            fd=os.open(CYCLE_FAILURE_DIAGNOSTICS,os.O_WRONLY|os.O_APPEND|os.O_CREAT|os.O_NOFOLLOW|os.O_NONBLOCK,0o600,dir_fd=directory)
+            try:
+                info=os.fstat(fd)
+                if not stat.S_ISREG(info.st_mode) or info.st_nlink!=1 or info.st_uid!=os.geteuid():return
+                os.fchmod(fd,0o600)
+                data=(json.dumps(row,sort_keys=True,separators=(",",":"),allow_nan=False)+"\n").encode()
+                if len(data)<=2048:os.write(fd,data)
+            finally:os.close(fd)
+        finally:os.close(directory)
+    finally:os.close(root_fd)
+
+
+def _reason_code_like(token:str)->bool:
+    """Only digit-free snake_case reason codes; drop key/hash/identifier-shaped tokens."""
+    return len(token)<=64 and bool(_REASON_CODE_RE.fullmatch(token))
+
+
+def unlisted_blocker(stdout:str)->bool:
+    """A single typed BLOCKER line whose every token is a clean reason code that
+    the allowlist does not (yet) know: still a deterministic safety block, so it
+    is reported as a typed blocker rather than an opaque system failure."""
+    line=exact_line(stdout or "")
+    if line is None or not FAILURE_EVENT_RE.fullmatch(line) or not line.startswith("BLOCKER "):return False
+    tokens=[t for t in re.split(r"[:,]",line.split(maxsplit=1)[1]) if t]
+    return bool(tokens) and all(t in ALLOWED_FAILURE_TOKENS or _reason_code_like(t) for t in tokens) \
+        and any(t not in ALLOWED_FAILURE_TOKENS for t in tokens)
+
+
+def _project_frame(path_text:str)->str|None:
+    try:
+        path=Path(path_text).resolve()
+        relative=path.relative_to(ROOT.resolve())
+    except (OSError,ValueError,RuntimeError):
+        return None
+    name=relative.name
+    return name if path.suffix==".py" and re.fullmatch(r"[A-Za-z0-9_.-]{1,64}",name) else None
+
+
+def _cycle_failure_row(mode:str|None,stage:str,result:subprocess.CompletedProcess,elapsed:float,timed_out:bool)->dict:
+    """Typed shape only: no raw stdout/stderr text, messages, paths or identifiers."""
+    stdout=result.stdout or "";stderr=result.stderr or ""
+    first=(stdout.splitlines() or [""])[0].strip()
+    prefix=first.split(maxsplit=1)[0] if first else ""
+    unrecognized=[]
+    if prefix in {"BLOCKER","AUTH_FAILURE","SYSTEM_FAILURE"} and " " in first:
+        for token in re.split(r"[:,\s]",first.split(maxsplit=1)[1]):
+            if token and token not in ALLOWED_FAILURE_TOKENS and _reason_code_like(token) and len(unrecognized)<8:
+                unrecognized.append(token)
+    exception_type=None;last_frame=None
+    lines=stderr.splitlines()
+    if any(line.startswith("Traceback (most recent call last):") for line in lines):
+        frame_indexes=[i for i,line in enumerate(lines) if _FRAME_RE.match(line)]
+        if frame_indexes:
+            # The exception line is the first unindented line after the last frame.
+            following=[line for line in lines[frame_indexes[-1]+1:] if line and not line[0].isspace()]
+            match=_EXCEPTION_RE.fullmatch(following[0].split(" ",1)[0]) if following else None
+            exception_type=match.group(1)[:80] if match else "other"
+            for i in reversed(frame_indexes):
+                frame=_FRAME_RE.match(lines[i])
+                name=_project_frame(frame.group(1)) if frame else None
+                if frame and name:
+                    last_frame={"file":name,"line":int(frame.group(2)),"function":frame.group(3)}
+                    break
+            else:
+                last_frame={"file":"external"}
+    return {"timestamp":dt.datetime.now(dt.timezone.utc).isoformat().replace("+00:00","Z"),
+            "mode":mode if mode in {"premarket","radar","autotrader","postclose","dashboard"} else "unaudited",
+            "stage":stage if _TOKEN_RE.fullmatch(stage or "") else "invalid",
+            "returncode":result.returncode if type(result.returncode) is int else None,
+            "timed_out":timed_out,"elapsed_seconds":round(max(0.0,elapsed),3),
+            "stdout_lines":len(stdout.splitlines()),"stdout_prefix":prefix if prefix in _KNOWN_PREFIXES else None,
+            "unrecognized_tokens":unrecognized,"stderr_lines":len(lines),
+            "exception_type":exception_type,"last_frame":last_frame}
+
+
+def _record_cycle_failure(mode:str|None,stage:str,result:subprocess.CompletedProcess,elapsed:float,timed_out:bool)->None:
+    """Best effort: telemetry must never change the scheduler outcome."""
+    if not DIAGNOSTICS_ENABLED:return
+    try:_append_cycle_failure_row(ROOT,_cycle_failure_row(mode,stage,result,elapsed,timed_out))
+    except Exception:pass
+
 
 def execute(cmd:list[str],timeout_seconds:int=600,attempts:int=1,audit_mode:str|None=None,audit_stage:str="cycle",audit_path:Path=AUDIT_PATH)->int:
     # The dashboard helper owns classified retries within one shared budget.
     dashboard_deployment=audit_mode=="dashboard" and audit_stage=="deployment"
     if dashboard_deployment:attempts=1
-    result=None
+    result=None;timed_out=False;started=time.monotonic()
     for _ in range(attempts):
+        timed_out=False
         try:
             if dashboard_deployment:
                 from dashboard_process import run_owned
@@ -258,6 +376,7 @@ def execute(cmd:list[str],timeout_seconds:int=600,attempts:int=1,audit_mode:str|
             else:
                 result=subprocess.run(cmd,cwd=ROOT,text=True,capture_output=True,timeout=timeout_seconds)
         except subprocess.TimeoutExpired:
+            timed_out=True
             result=subprocess.CompletedProcess(cmd,124,"SYSTEM_FAILURE dashboard_timeout\n" if dashboard_deployment else "","timeout")
         if result.returncode==0:
             if audit_mode:audit_result(audit_mode,audit_stage,0,result.stdout,audit_path)
@@ -292,8 +411,13 @@ def execute(cmd:list[str],timeout_seconds:int=600,attempts:int=1,audit_mode:str|
             return 0
     if result:
         safe_failure=parse_failure_event(result.stdout)
+        if not safe_failure:
+            _record_cycle_failure(audit_mode,audit_stage,result,time.monotonic()-started,timed_out)
+            if unlisted_blocker(result.stdout):safe_failure=UNLISTED_BLOCKER
         print(safe_failure or "SYSTEM_FAILURE scheduled_task")
-    if result and audit_mode:audit_result(audit_mode,audit_stage,result.returncode,result.stdout,audit_path)
+    if result and audit_mode:
+        audit_stdout=UNLISTED_BLOCKER if safe_failure==UNLISTED_BLOCKER else result.stdout
+        audit_result(audit_mode,audit_stage,result.returncode,audit_stdout,audit_path)
     return result.returncode if result else 4
 
 def completed_today(mode:str,state:Path|None=None)->bool:
@@ -338,4 +462,6 @@ def cli()->int:
         print("SYSTEM_FAILURE audit_persistence_failure")
         return 3
 
-if __name__=="__main__":raise SystemExit(cli())
+if __name__=="__main__":
+    DIAGNOSTICS_ENABLED=True  # real scheduled process only; never in-process callers/tests
+    raise SystemExit(cli())

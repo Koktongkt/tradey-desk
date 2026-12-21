@@ -36,6 +36,7 @@ JOBS: dict[str, tuple[str, str]] = {
     "dashboard_mcp": ("c95f73d0422f", "Tradey dashboard deploy"),
     "reconcile": ("7e5a16664f77", "Tradey reconciliation"),
     "url_safety": ("8793a5b0d36f", "Tradey URL-safety check"),
+    "reviewer_preflight": ("9a7afefdaa2c", "Tradey reviewer preflight"),
     "watchdog_mechanical": ("0e253ac0f988", "Tradey watchdog (mechanical)"),
     "watchdog_daily": ("3682feeaa974", "Tradey watchdog (daily)"),
 }

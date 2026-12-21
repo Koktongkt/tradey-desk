@@ -143,7 +143,10 @@ class AuthorityTests(ExecutionCase):
     def test_v3_completed_hold_skips_before_paid_review(self):
         self.approve(decision='HOLD')
         code,output=self.run_locked()
-        self.assertIn('already_reviewed',output)
+        # Healthy schedule skip (exit 0, allowlisted DECISION line), never a
+        # BLOCKER: an unallowlisted BLOCKER token reaches the user as an opaque
+        # "SYSTEM_FAILURE scheduled_task" alert.
+        self.assertEqual((code,output.strip()),(0,'DECISION skipped already_reviewed'))
         self.assertEqual(self.reviewer_calls,[])
         self.assertNotIn('place',self.broker_operations)
 

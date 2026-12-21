@@ -179,6 +179,7 @@ class WiringTests(unittest.TestCase):
         "cron/autotrader.sh": "autotrader", "cron/postclose.sh": "postclose",
         "cron/dashboard_mcp.sh": "dashboard_mcp", "cron/reconcile.sh": "reconcile",
         "cron/url_safety_check.sh": "url_safety",
+        "cron/reviewer_preflight.sh": "reviewer_preflight",
         "scripts/tradey_watchdog_mechanical.sh": "watchdog_mechanical",
         "scripts/tradey_watchdog_daily.sh": "watchdog_daily",
     }
