@@ -50,7 +50,7 @@ def _policy(cfg: dict[str, Any]) -> dict[str, Any] | None:
     cap, offset = p.get("max_daily_new_exits"), p.get("exit_marketable_offset_bps")
     if not isinstance(triggers, list) or not set(triggers) <= {"time_stop", "earnings_protection"}:
         return None
-    if not isinstance(cap, int) or isinstance(cap, bool) or not 0 <= cap <= 3:
+    if not isinstance(cap, int) or isinstance(cap, bool) or not 0 <= cap <= 5:
         return None
     if not isinstance(offset, (int, float)) or isinstance(offset, bool) or not 0 < offset <= 50:
         return None

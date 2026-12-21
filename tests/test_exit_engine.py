@@ -135,7 +135,7 @@ class ExitEngineTests(unittest.TestCase):
         self.assertEqual(self.run_stage(), [])
         self.assertEqual(self.bridge.calls, [])
 
-    def test_daily_cap_three_new_exits_reprices_uncapped(self):
+    def test_daily_cap_defers_new_exits_reprices_uncapped(self):
         cfg = copy.deepcopy(CFG)
         cfg['exit_policy']['max_daily_new_exits'] = 1
         lines = self.run_stage(cfg)
@@ -150,6 +150,23 @@ class ExitEngineTests(unittest.TestCase):
         lines = self.run_stage(cfg)
         self.assertEqual(lines[0], 'EXIT_SUBMITTED time_stop GEO 15 @ 31.16')
         self.assertEqual(self.bridge.ops('reprice_exit')[-1]['client_order_id'], 'tp-GEO-x2')
+
+    def test_policy_cap_bounds_accept_zero_to_five_only(self):
+        for cap in (0, 3, 4, 5):
+            cfg = copy.deepcopy(CFG)
+            cfg['exit_policy']['max_daily_new_exits'] = cap
+            self.assertIsNotNone(ee._policy(cfg), cap)
+        for cap in (6, -1, True, 5.0, '5', None):
+            cfg = copy.deepcopy(CFG)
+            cfg['exit_policy']['max_daily_new_exits'] = cap
+            self.assertIsNone(ee._policy(cfg), cap)
+
+    def test_checked_in_config_daily_new_exit_cap_is_five_and_valid(self):
+        live = json.loads((Path(ee.__file__).parent / 'autonomy_config.json').read_text())
+        self.assertEqual(live['exit_policy']['max_daily_new_exits'], 5)
+        policy = ee._policy(live)
+        self.assertIsNotNone(policy)
+        self.assertEqual(policy['max_daily_new_exits'], 5)
 
     def test_quantity_mismatch_alerts_without_mutation(self):
         self.positions[0]['qty'] = '10'

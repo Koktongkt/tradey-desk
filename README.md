@@ -278,7 +278,7 @@ The only mutation is `replace_order_by_id` on the live bracket take-profit:
 limit = bid − 10 bps (floored to the cent), never more than 150 bps below the
 bid and always above the stop (otherwise `stop_zone`, the stop owns it). The
 stop leg stays live. Quote ≤120 s, spread ≤600 bps, broker quantity must equal
-the managed quantity, at most 3 new exits per NY day. Every action is recorded
+the managed quantity, at most 5 new exits per NY day. Every action is recorded
 in `private/exit_decisions.jsonl`; reconciliation and the watchdog follow the
 recorded replacement and label fills `time_stop`/`earnings_protection`.
 Ambiguous outcomes never retry a mutation; `exit_readback` resolves them

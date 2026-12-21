@@ -45,7 +45,7 @@
       "time_stop",
       "earnings_protection"
     ],
-    "max_daily_new_exits": 3,
+    "max_daily_new_exits": 5,
     "exit_marketable_offset_bps": 10
   },
   "radar_model": {
