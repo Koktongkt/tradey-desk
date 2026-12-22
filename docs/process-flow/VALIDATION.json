@@ -1,15 +1,15 @@
 {
   "schema_version": 1,
-  "source_revision": "1b686390c81a1f8a04c2768d8893620527f00c4d",
+  "source_revision": "304c370133b0948ed90d59129ee357977d884b3e",
   "diagram_type": "workflow",
   "archify_version": "3.0.1",
-  "archify_update_notice": "Receipt reported update.noticeRequired=true: 3.3.5 available; installed 3.0.1 was used unchanged.",
-  "nodes": 40,
-  "edges": 39,
-  "lanes": 7,
-  "cards": 12,
-  "source_citations": 103,
-  "supplemental_ranges": 49,
+  "archify_update_notice": "Receipt reported 3.4.0 available; installed Archify 3.0.1 used unchanged.",
+  "nodes": 50,
+  "edges": 47,
+  "lanes": 8,
+  "cards": 15,
+  "source_citations": 137,
+  "supplemental_ranges": 95,
   "validation": {
     "checksPassed": 9,
     "checkCount": 9,
@@ -29,9 +29,9 @@
     "status": "pass",
     "viewBox": [
       1226,
-      1216
+      1582
     ],
-    "visual_review_recommendation": "inspect-route-readability (routesOverSuggestedBends=3, routesOverSuggestedStretch=2; no crossings)"
+    "visual_review_recommendation": "inspect-route-readability: 3 routes over suggested bends, 1 over suggested stretch; zero crossings (advisory)"
   },
   "browser": {
     "engine": "Chrome for Testing headless shell 156.0.8078.4",
@@ -60,78 +60,93 @@
   },
   "visual_review": {
     "status": "passed",
-    "correction_rounds": 0,
     "inspected": [
-      "1440x900 light (visual-check capture)",
-      "1440x900 dark",
-      "2048x1320 light",
-      "2048x1320 dark",
-      "native PNG export (full and zoomed exit/decision lanes)"
+      "Final artifact-bound 1440x900 light and dark visual-check captures",
+      "Final artifact-bound 2048x1320 light and dark visual-check captures",
+      "Final native PNG, full image and decision/exception crops",
+      "Scrolled explanation cards in both themes"
     ],
     "observations": [
-      "Glyphs render in all inspected captures and the native PNG; no clipped node labels, tags or overlapping edge labels were observed in the new exit lane or the decision lane.",
-      "New lane '2a Mechanical exit • before entries' sits between research and decision; reconcile → Exit policy ('exit window') and Reprice → Exit alert only ('rejected') read clearly.",
-      "Layout iterations before the first passing finalize were automated-gate repairs (corridor overlap, desktop-readability width), not perceptual corrections: dossier now feeds Entry authority ('next trader slot'), and two gap labels were shortened ('no exit', 'prechecked').",
-      "Supporting sublabels/tags are small at 1440px; zoom and explanation cards carry detail. 'Broker + ledger reads' sits close to its node border at 1440px (unchanged node).",
-      "Advisory detours remain on dossier→authority, journal→outcomes, reconcile→exit policy and reconcile→expiry; no crossings and no gate failures."
-    ]
+      "Glyphs render; no clipped node text or overlapping labels observed in final inspected views.",
+      "Liquidity table/screen and entry-pricing branch are distinct; operations/alerts have a separate lane.",
+      "Supporting text remains small at laptop scale; zoom and cards provide the detail.",
+      "Advisory detours on dossier\u2192authority, journal\u2192outcomes, reconcile\u2192exit policy and reconcile\u2192expiry remain readable; zero proper crossings."
+    ],
+    "repairs": "Shortened or expanded labels to separate text from SRC badges; moved the pricing-block label off the lane boundary; removed redundant watchdog card."
   },
   "exports": [
     {
       "format": "svg",
-      "variant": "auto (host theme)",
+      "variant": "auto (host theme), dual-theme SVG",
       "receipt": {
         "data-last-export-format": "svg",
-        "data-last-export-bytes": "213771",
+        "data-last-export-bytes": "232506",
         "data-last-export-canonical": "true"
       },
-      "bytes": 213771
+      "bytes": 232506
     },
     {
       "format": "png",
+      "variant": "native PNG",
       "receipt": {
         "data-last-export-format": "png",
-        "data-last-export-bytes": "1351755",
+        "data-last-export-bytes": "992204",
         "data-last-export-canonical": "true"
       },
-      "bytes": 1351755
+      "bytes": 992204
     }
   ],
   "png_dimensions": [
-    3990,
-    4110
+    2660,
+    3472
   ],
   "artifacts": [
     {
       "path": "docs/process-flow/tradey-desk.workflow.json",
-      "sha256": "c6cc41334e805927996b5d9ff291c8f144bc4845cec09183b67317708ac88ad2",
-      "bytes": 42304
+      "sha256": "6c92a5ee17aec27c95443d77bb42ec5a205ffdc8d8a0bf6a40e6b6c964b9976c",
+      "bytes": 55235
     },
     {
       "path": "docs/process-flow/tradey-desk.workflow.html",
-      "sha256": "ffa8fe032d678cbd96eb9a9bc47da9fb398ca2b030a19a46c4d69f693f7ed08e",
-      "bytes": 840656
+      "sha256": "248aba981482e741e76f383008b8afb4d18a0d9dc5e555b4e0500d811585da8d",
+      "bytes": 867306
     },
     {
       "path": "docs/process-flow/tradey-desk-preview.svg",
-      "sha256": "bfdbe74d2daa819ec83ebaa8d0d27ae84715fadb329c31795b22921ec379bbfb",
-      "bytes": 213771
+      "sha256": "af88ac6615042ce3897c7728099e4338ee8422efac799469a0c88c829a8facbd",
+      "bytes": 232506
     },
     {
       "path": "docs/process-flow/tradey-desk-preview.png",
-      "sha256": "e52921471b68602d62c1d54bf736eba25ee0d971bee726a0dbfae9cbba92ac31",
-      "bytes": 1351755
+      "sha256": "cb7961b290330f773621dbeef8a6f0ba6bc6dbd2895c64a35b625c131dfc569d",
+      "bytes": 992204
     },
     {
       "path": "docs/process-flow/SOURCE_EVIDENCE.json",
-      "sha256": "26021cfcc7775b62312ea814ee542db783db3368de3f5f2bff58c416e1c100cf",
-      "bytes": 47515
+      "sha256": "5538fab1e859276ad2f131528060a7af119ce87f867cd78436aebcc47370070a",
+      "bytes": 81251
+    },
+    {
+      "path": "docs/process-flow/README.md",
+      "sha256": "1e82b1f7a63ffdad1b96772842cca5ba621c48972397a7612de22523789c3fcf",
+      "bytes": 15834
     }
   ],
   "boundaries": [
-    "Documentation-only; source read from an isolated detached worktree at the pinned revision.",
+    "Documentation-only; committed source read from an isolated worktree at the pinned revision.",
     "No runtime suite rerun, live research, model or broker calls, exit-engine or policy activation readback, scheduler mutation, commit, deploy or push.",
     "Historical tradey-desk.html is preserved, not the refreshed current workflow."
   ],
-  "provenance_note": "Portable summary derived from real local Archify receipts; not an Archify delivery sidecar. Machine-specific receipts and captures are deliberately excluded."
+  "provenance_note": "Portable summary derived from real local Archify receipts; not an Archify delivery sidecar. Machine-specific receipts and captures are deliberately excluded.",
+  "source_audit": {
+    "revision": "304c370133b0948ed90d59129ee357977d884b3e",
+    "nodes": 50,
+    "diagram_ranges": 137,
+    "supplemental_ranges": 95,
+    "all_ranges_in_bounds": true,
+    "blob_and_excerpt_sha256_verified": true,
+    "support_keyword_patterns": 155,
+    "support_keyword_failures": 0,
+    "semantic_review": "Pinned source excerpts and old-to-new source diffs were read; keyword checks supplement, not replace, claim review."
+  }
 }

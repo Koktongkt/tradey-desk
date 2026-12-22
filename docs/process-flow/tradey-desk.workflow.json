@@ -8,43 +8,48 @@
     "output": "docs/process-flow/tradey-desk.workflow.html",
     "repository": {
       "url": "https://github.com/Koktongkt/tradey-desk.git",
-      "revision": "1b686390c81a1f8a04c2768d8893620527f00c4d",
+      "revision": "304c370133b0948ed90d59129ee357977d884b3e",
       "link_mode": "local-only"
     }
   },
   "lanes": [
     {
       "id": "research",
-      "label": "1  Research only"
+      "label": "Research only"
     },
     {
       "id": "exits",
-      "label": "2a  Mechanical exit • before entries"
+      "label": "Mechanical exit • before entries"
     },
     {
       "id": "decision",
-      "label": "2  Deterministic plan + review"
+      "label": "Deterministic plan + review"
     },
     {
       "id": "exceptions",
-      "label": "Exception  No new order",
+      "label": "No new order",
       "variant": "exception"
     },
     {
       "id": "execution",
-      "label": "3  Paper execution + broker truth"
+      "label": "Paper execution + broker truth"
     },
     {
       "id": "watchdog",
-      "label": "4  Portfolio watchdog • read-only"
+      "label": "Portfolio watchdog • read-only"
     },
     {
       "id": "reporting",
-      "label": "5  Measurement + publication"
+      "label": "Measurement + publication"
+    },
+    {
+      "id": "ops",
+      "label": "Operations + alerts • no trading authority"
     }
   ],
   "mainPath": [
     "scout",
+    "screen",
     "evidence",
     "admission",
     "synthesis",
@@ -63,26 +68,83 @@
       "sources": [
         {
           "path": "run_cycle.py",
-          "line": 307,
-          "end_line": 331
+          "line": 459,
+          "end_line": 492
         },
         {
           "path": "discovery_pipeline.py",
-          "line": 45,
-          "end_line": 78
+          "line": 60,
+          "end_line": 97
         },
         {
           "path": "alpha_radar.py",
-          "line": 2187,
-          "end_line": 2209
+          "line": 2195,
+          "end_line": 2218
         }
       ],
-      "tag": "up to 5 ideas"
+      "tag": "asks 8; 5 if no table",
+      "yOffset": -58
+    },
+    {
+      "id": "screen",
+      "lane": "research",
+      "col": 1,
+      "type": "security",
+      "label": "Liquidity screen",
+      "sublabel": "≥400k/day; $1–$1,250",
+      "width": 144,
+      "sources": [
+        {
+          "path": "discovery_pipeline.py",
+          "line": 25,
+          "end_line": 36
+        },
+        {
+          "path": "liquidity_screen.py",
+          "line": 130,
+          "end_line": 148
+        },
+        {
+          "path": "autonomy_config.json",
+          "line": 9,
+          "end_line": 17
+        }
+      ],
+      "tag": "best 5 kept",
+      "yOffset": -58
+    },
+    {
+      "id": "volume-table",
+      "lane": "research",
+      "col": 1,
+      "type": "database",
+      "label": "Daily volume table",
+      "sublabel": "Refreshed post-close",
+      "width": 144,
+      "sources": [
+        {
+          "path": "liquidity_screen.py",
+          "line": 95,
+          "end_line": 127
+        },
+        {
+          "path": "market_data.py",
+          "line": 105,
+          "end_line": 121
+        },
+        {
+          "path": "run_cycle.py",
+          "line": 469,
+          "end_line": 491
+        }
+      ],
+      "tag": "premarket catch-up",
+      "yOffset": 58
     },
     {
       "id": "evidence",
       "lane": "research",
-      "col": 1,
+      "col": 2,
       "type": "cloud",
       "label": "Retrieve + rank",
       "sublabel": "Focused + bounded rescue",
@@ -95,21 +157,22 @@
         },
         {
           "path": "alpha_radar.py",
-          "line": 1336,
-          "end_line": 1395
+          "line": 1337,
+          "end_line": 1396
         },
         {
           "path": "alpha_radar.py",
-          "line": 2342,
-          "end_line": 2426
+          "line": 2351,
+          "end_line": 2435
         }
       ],
-      "tag": ">=2 publisher domains"
+      "tag": ">=2 publisher domains",
+      "yOffset": -58
     },
     {
       "id": "admission",
       "lane": "research",
-      "col": 2,
+      "col": 3,
       "type": "security",
       "label": "Admission gate",
       "sublabel": "Acquisition: private lead",
@@ -117,13 +180,13 @@
       "sources": [
         {
           "path": "alpha_radar.py",
-          "line": 2006,
-          "end_line": 2032
+          "line": 2010,
+          "end_line": 2036
         },
         {
           "path": "alpha_radar.py",
-          "line": 2455,
-          "end_line": 2515
+          "line": 2464,
+          "end_line": 2524
         },
         {
           "path": "radar_memory.py",
@@ -131,39 +194,41 @@
           "end_line": 190
         }
       ],
-      "tag": "policy if activated"
+      "tag": "policy if activated",
+      "yOffset": -58
     },
     {
       "id": "synthesis",
       "lane": "research",
-      "col": 3,
+      "col": 4,
       "type": "backend",
-      "label": "Sequential synthesis",
+      "label": "Candidate synthesis",
       "sublabel": "gpt-6.2-sol; shared 270s",
       "width": 144,
       "sources": [
         {
           "path": "alpha_radar.py",
-          "line": 2516,
-          "end_line": 2593
+          "line": 2525,
+          "end_line": 2602
         },
         {
           "path": "alpha_radar.py",
-          "line": 2596,
-          "end_line": 2636
+          "line": 2605,
+          "end_line": 2645
         },
         {
           "path": "alpha_radar.py",
-          "line": 453,
-          "end_line": 492
+          "line": 454,
+          "end_line": 493
         }
       ],
-      "tag": "up to 5 distinct"
+      "tag": "up to 5, one by one",
+      "yOffset": -58
     },
     {
       "id": "qualify",
       "lane": "research",
-      "col": 4,
+      "col": 5,
       "type": "security",
       "label": "Enrich + intake",
       "sublabel": "Earnings + REST prices",
@@ -171,21 +236,22 @@
       "sources": [
         {
           "path": "alpha_radar.py",
-          "line": 2638,
-          "end_line": 2677
+          "line": 2647,
+          "end_line": 2686
         },
         {
           "path": "alpha_radar.py",
-          "line": 2135,
-          "end_line": 2155
+          "line": 2139,
+          "end_line": 2163
         },
         {
           "path": "alpha_radar.py",
-          "line": 188,
-          "end_line": 226
+          "line": 189,
+          "end_line": 227
         }
       ],
-      "tag": "local reject: next"
+      "tag": "local reject: next",
+      "yOffset": -58
     },
     {
       "id": "dossier",
@@ -198,15 +264,16 @@
       "sources": [
         {
           "path": "alpha_radar.py",
-          "line": 2872,
-          "end_line": 2885
+          "line": 2881,
+          "end_line": 2894
         },
         {
           "path": "autotrader.py",
-          "line": 1274,
-          "end_line": 1303
+          "line": 1366,
+          "end_line": 1395
         }
-      ]
+      ],
+      "yOffset": 58
     },
     {
       "id": "reconcile",
@@ -219,8 +286,8 @@
       "sources": [
         {
           "path": "autotrader.py",
-          "line": 1581,
-          "end_line": 1620
+          "line": 1685,
+          "end_line": 1724
         },
         {
           "path": "managed_reconciliation.py",
@@ -233,7 +300,8 @@
           "end_line": 214
         }
       ],
-      "tag": "partial: no accounting"
+      "tag": "partial: no accounting",
+      "yOffset": -50
     },
     {
       "id": "authority",
@@ -246,8 +314,8 @@
       "sources": [
         {
           "path": "autotrader.py",
-          "line": 1629,
-          "end_line": 1696
+          "line": 1733,
+          "end_line": 1818
         },
         {
           "path": "entry_eligibility.py",
@@ -256,11 +324,12 @@
         },
         {
           "path": "broker_mcp_bridge.py",
-          "line": 224,
-          "end_line": 332
+          "line": 329,
+          "end_line": 378
         }
       ],
-      "tag": "if activated"
+      "tag": "if activated",
+      "yOffset": -50
     },
     {
       "id": "proposal",
@@ -273,13 +342,13 @@
       "sources": [
         {
           "path": "autotrader.py",
-          "line": 321,
-          "end_line": 371
+          "line": 333,
+          "end_line": 401
         },
         {
           "path": "pending_policy.py",
-          "line": 40,
-          "end_line": 86
+          "line": 41,
+          "end_line": 89
         },
         {
           "path": "entry_expiry.py",
@@ -287,7 +356,36 @@
           "end_line": 61
         }
       ],
-      "tag": "new deadline hashed"
+      "tag": "new deadline hashed",
+      "yOffset": -50
+    },
+    {
+      "id": "pricing",
+      "lane": "decision",
+      "col": 2,
+      "type": "cloud",
+      "label": "Entry pricing",
+      "sublabel": "IEX trade ± half spread",
+      "width": 144,
+      "sources": [
+        {
+          "path": "broker_normalization.py",
+          "line": 93,
+          "end_line": 160
+        },
+        {
+          "path": "broker_mcp_bridge.py",
+          "line": 332,
+          "end_line": 343
+        },
+        {
+          "path": "autotrader.py",
+          "line": 580,
+          "end_line": 629
+        }
+      ],
+      "tag": "trade ≤120 s old",
+      "yOffset": 62
     },
     {
       "id": "reviews",
@@ -300,13 +398,13 @@
       "sources": [
         {
           "path": "autotrader.py",
-          "line": 909,
-          "end_line": 961
+          "line": 998,
+          "end_line": 1053
         },
         {
           "path": "autotrader.py",
-          "line": 1732,
-          "end_line": 1740
+          "line": 1861,
+          "end_line": 1869
         },
         {
           "path": "review_history.py",
@@ -314,7 +412,8 @@
           "end_line": 63
         }
       ],
-      "tag": "APPROVE/HOLD stored"
+      "tag": "APPROVE/HOLD stored",
+      "yOffset": -50
     },
     {
       "id": "consensus",
@@ -327,11 +426,12 @@
       "sources": [
         {
           "path": "autotrader.py",
-          "line": 381,
-          "end_line": 400
+          "line": 411,
+          "end_line": 430
         }
       ],
-      "tag": "score >=0.55"
+      "tag": "score >=0.55",
+      "yOffset": -50
     },
     {
       "id": "final",
@@ -339,26 +439,27 @@
       "col": 5,
       "type": "security",
       "label": "Three-stage safety",
-      "sublabel": "Fresh proof + entry lock",
+      "sublabel": "Fresh price + entry lock",
       "width": 144,
       "sources": [
         {
           "path": "autotrader.py",
-          "line": 1519,
+          "line": 1500,
           "end_line": 1545
         },
         {
           "path": "autotrader.py",
-          "line": 1759,
-          "end_line": 1809
+          "line": 1623,
+          "end_line": 1649
         },
         {
-          "path": "entry_state.py",
-          "line": 17,
-          "end_line": 57
+          "path": "autotrader.py",
+          "line": 1892,
+          "end_line": 1944
         }
       ],
-      "tag": "daily 3; pending 3"
+      "tag": "daily 5; pending 3",
+      "yOffset": -50
     },
     {
       "id": "submit",
@@ -397,13 +498,13 @@
       "sources": [
         {
           "path": "autotrader.py",
-          "line": 1809,
-          "end_line": 1824
+          "line": 1944,
+          "end_line": 1967
         },
         {
           "path": "autotrader.py",
-          "line": 1221,
-          "end_line": 1251
+          "line": 1313,
+          "end_line": 1343
         }
       ]
     },
@@ -444,13 +545,18 @@
       "sources": [
         {
           "path": "candidate_outcomes.py",
-          "line": 11,
-          "end_line": 36
+          "line": 40,
+          "end_line": 54
+        },
+        {
+          "path": "broker_mcp_bridge.py",
+          "line": 205,
+          "end_line": 244
         },
         {
           "path": "run_cycle.py",
-          "line": 326,
-          "end_line": 330
+          "line": 486,
+          "end_line": 491
         }
       ]
     },
@@ -481,18 +587,23 @@
       "col": 4,
       "type": "frontend",
       "label": "Public dashboard",
-      "sublabel": "Allowlisted; dark/light UI",
+      "sublabel": "vs S&P 500 + trade log",
       "width": 144,
       "sources": [
         {
           "path": "public_dashboard.py",
-          "line": 176,
-          "end_line": 214
+          "line": 14,
+          "end_line": 22
         },
         {
           "path": "public_dashboard.py",
-          "line": 14,
-          "end_line": 26
+          "line": 196,
+          "end_line": 256
+        },
+        {
+          "path": "public_dashboard.py",
+          "line": 292,
+          "end_line": 338
         }
       ]
     },
@@ -507,8 +618,13 @@
       "sources": [
         {
           "path": "run_cycle.py",
-          "line": 326,
-          "end_line": 332
+          "line": 476,
+          "end_line": 494
+        },
+        {
+          "path": "cron/dashboard_mcp.sh",
+          "line": 1,
+          "end_line": 6
         }
       ]
     },
@@ -523,13 +639,13 @@
       "sources": [
         {
           "path": "autotrader.py",
-          "line": 479,
-          "end_line": 647
+          "line": 510,
+          "end_line": 693
         },
         {
           "path": "pending_policy.py",
-          "line": 72,
-          "end_line": 86
+          "line": 73,
+          "end_line": 89
         },
         {
           "path": "managed_reconciliation.py",
@@ -543,24 +659,50 @@
       "lane": "exceptions",
       "col": 1,
       "type": "security",
-      "label": "No new entry",
+      "label": "Entry refused",
       "sublabel": "Held / spent / reviewed",
       "width": 144,
       "sources": [
         {
           "path": "autotrader.py",
-          "line": 1469,
-          "end_line": 1482
+          "line": 1573,
+          "end_line": 1586
         },
         {
           "path": "autotrader.py",
-          "line": 1669,
-          "end_line": 1671
+          "line": 1778,
+          "end_line": 1787
         },
         {
           "path": "entry_eligibility.py",
           "line": 222,
           "end_line": 230
+        }
+      ]
+    },
+    {
+      "id": "price-block",
+      "lane": "exceptions",
+      "col": 2,
+      "type": "security",
+      "label": "Price not usable",
+      "sublabel": "Missing, moved or wide",
+      "width": 144,
+      "sources": [
+        {
+          "path": "broker_normalization.py",
+          "line": 147,
+          "end_line": 160
+        },
+        {
+          "path": "autotrader.py",
+          "line": 347,
+          "end_line": 351
+        },
+        {
+          "path": "autotrader.py",
+          "line": 583,
+          "end_line": 629
         }
       ]
     },
@@ -591,14 +733,14 @@
       "lane": "watchdog",
       "col": 1,
       "type": "cloud",
-      "label": "Broker + ledger reads",
+      "label": "Broker + ledger",
       "sublabel": "Exact refs; no repair",
       "width": 144,
       "sources": [
         {
           "path": "watchdog/runtime.py",
           "line": 54,
-          "end_line": 135
+          "end_line": 143
         },
         {
           "path": "watchdog/cli.py",
@@ -613,8 +755,8 @@
       "lane": "watchdog",
       "col": 2,
       "type": "security",
-      "label": "Protection + horizon",
-      "sublabel": "Qty, exits + exposure",
+      "label": "Protection check",
+      "sublabel": "Qty, exits, horizon",
       "width": 144,
       "sources": [
         {
@@ -640,19 +782,19 @@
       "lane": "watchdog",
       "col": 3,
       "type": "security",
-      "label": "Coverage / exceptions",
+      "label": "Coverage + gaps",
       "sublabel": "Gaps forbid all-clear",
       "width": 144,
       "sources": [
         {
           "path": "watchdog/cli.py",
-          "line": 429,
-          "end_line": 464
+          "line": 442,
+          "end_line": 477
         },
         {
           "path": "watchdog/cli.py",
-          "line": 512,
-          "end_line": 522
+          "line": 525,
+          "end_line": 535
         }
       ],
       "yOffset": -54
@@ -673,8 +815,8 @@
         },
         {
           "path": "watchdog/cli.py",
-          "line": 465,
-          "end_line": 501
+          "line": 478,
+          "end_line": 514
         }
       ],
       "yOffset": -54
@@ -690,8 +832,8 @@
       "sources": [
         {
           "path": "watchdog/runtime.py",
-          "line": 262,
-          "end_line": 278
+          "line": 273,
+          "end_line": 289
         },
         {
           "path": "watchdog/cli.py",
@@ -734,18 +876,23 @@
       "col": 1,
       "type": "backend",
       "label": "Portfolio accounting",
-      "sublabel": "Ledger/broker vs SPY",
+      "sublabel": "Whole account vs SPY",
       "width": 144,
       "sources": [
         {
           "path": "watchdog/cli.py",
-          "line": 360,
-          "end_line": 394
+          "line": 373,
+          "end_line": 404
+        },
+        {
+          "path": "watchdog/accounting.py",
+          "line": 46,
+          "end_line": 101
         },
         {
           "path": "watchdog/runtime.py",
-          "line": 148,
-          "end_line": 165
+          "line": 156,
+          "end_line": 173
         }
       ],
       "yOffset": 54
@@ -756,23 +903,23 @@
       "col": 2,
       "type": "cloud",
       "label": "Thesis sources",
-      "sublabel": "SEC / issuer / earnings",
+      "sublabel": "SEC filings + results",
       "width": 144,
       "sources": [
         {
           "path": "watchdog/source_worker.py",
-          "line": 1,
-          "end_line": 6
+          "line": 164,
+          "end_line": 187
         },
         {
-          "path": "watchdog/runtime.py",
-          "line": 214,
-          "end_line": 218
+          "path": "watchdog/source_worker.py",
+          "line": 202,
+          "end_line": 216
         },
         {
-          "path": "watchdog/cli.py",
-          "line": 400,
-          "end_line": 423
+          "path": "watchdog/thesis.py",
+          "line": 119,
+          "end_line": 122
         }
       ],
       "yOffset": 54
@@ -783,23 +930,23 @@
       "col": 3,
       "type": "backend",
       "label": "Thesis classifier",
-      "sublabel": "Tool-free gateway",
+      "sublabel": "Tool-free; radar model",
       "width": 144,
       "sources": [
         {
           "path": "watchdog/provider_gateway.py",
-          "line": 1,
-          "end_line": 6
+          "line": 37,
+          "end_line": 53
         },
         {
           "path": "watchdog/provider_gateway.py",
-          "line": 35,
-          "end_line": 52
+          "line": 56,
+          "end_line": 73
         },
         {
           "path": "watchdog/runtime.py",
-          "line": 189,
-          "end_line": 218
+          "line": 197,
+          "end_line": 229
         }
       ],
       "yOffset": 54
@@ -815,8 +962,8 @@
       "sources": [
         {
           "path": "watchdog/cli.py",
-          "line": 429,
-          "end_line": 501
+          "line": 442,
+          "end_line": 514
         },
         {
           "path": "watchdog/reports.py",
@@ -837,8 +984,8 @@
       "sources": [
         {
           "path": "watchdog/runtime.py",
-          "line": 262,
-          "end_line": 278
+          "line": 273,
+          "end_line": 289
         },
         {
           "path": "watchdog/cli.py",
@@ -907,14 +1054,14 @@
       "lane": "exits",
       "col": 1,
       "type": "security",
-      "label": "Exit policy",
+      "label": "Exit policy check",
       "sublabel": "Time stop / earnings",
       "width": 144,
       "sources": [
         {
           "path": "autotrader.py",
-          "line": 1621,
-          "end_line": 1628
+          "line": 1725,
+          "end_line": 1732
         },
         {
           "path": "exit_policy.py",
@@ -935,8 +1082,8 @@
       "lane": "exits",
       "col": 2,
       "type": "security",
-      "label": "Exit guards",
-      "sublabel": "Quote, spread, qty",
+      "label": "Exit guard checks",
+      "sublabel": "IEX quote, spread, qty",
       "width": 144,
       "sources": [
         {
@@ -947,7 +1094,7 @@
         {
           "path": "exit_engine.py",
           "line": 281,
-          "end_line": 322
+          "end_line": 325
         },
         {
           "path": "exit_engine.py",
@@ -955,7 +1102,7 @@
           "end_line": 182
         }
       ],
-      "tag": "max 3 new/day",
+      "tag": "max 5 new/day",
       "yOffset": -46
     },
     {
@@ -969,18 +1116,18 @@
       "sources": [
         {
           "path": "exit_engine.py",
-          "line": 323,
-          "end_line": 345
+          "line": 326,
+          "end_line": 348
         },
         {
           "path": "broker_mcp_bridge.py",
-          "line": 431,
-          "end_line": 437
+          "line": 522,
+          "end_line": 528
         },
         {
           "path": "broker_mcp_bridge.py",
-          "line": 447,
-          "end_line": 470
+          "line": 538,
+          "end_line": 561
         }
       ],
       "tag": "no model review",
@@ -991,7 +1138,7 @@
       "lane": "exits",
       "col": 4,
       "type": "database",
-      "label": "Exit ledger",
+      "label": "Private exit ledger",
       "sublabel": "Prepared → submitted",
       "width": 144,
       "sources": [
@@ -1025,31 +1172,212 @@
       "sources": [
         {
           "path": "exit_engine.py",
-          "line": 346,
-          "end_line": 357
+          "line": 349,
+          "end_line": 360
         },
         {
           "path": "exit_engine.py",
-          "line": 312,
-          "end_line": 319
+          "line": 315,
+          "end_line": 322
         },
         {
           "path": "run_cycle.py",
-          "line": 155,
-          "end_line": 166
+          "line": 159,
+          "end_line": 170
         }
       ],
       "yOffset": 50
+    },
+    {
+      "id": "ops-windows",
+      "lane": "ops",
+      "col": 0,
+      "type": "backend",
+      "label": "Session windows",
+      "sublabel": "Holidays + half days",
+      "width": 144,
+      "sources": [
+        {
+          "path": "market_calendar.py",
+          "line": 1,
+          "end_line": 13
+        },
+        {
+          "path": "market_calendar.py",
+          "line": 82,
+          "end_line": 91
+        },
+        {
+          "path": "run_cycle.py",
+          "line": 243,
+          "end_line": 257
+        }
+      ],
+      "tag": "broker gate decides",
+      "icon": "calendar"
+    },
+    {
+      "id": "ops-preflight",
+      "lane": "ops",
+      "col": 1,
+      "type": "backend",
+      "label": "Reviewer preflight",
+      "sublabel": "Probes both reviewers",
+      "width": 144,
+      "sources": [
+        {
+          "path": "scripts/check_reviewer_readiness.py",
+          "line": 1,
+          "end_line": 15
+        },
+        {
+          "path": "scripts/check_reviewer_readiness.py",
+          "line": 59,
+          "end_line": 132
+        },
+        {
+          "path": "cron/reviewer_preflight.sh",
+          "line": 1,
+          "end_line": 9
+        }
+      ],
+      "tag": "silent on pass"
+    },
+    {
+      "id": "ops-relay",
+      "lane": "ops",
+      "col": 2,
+      "type": "messagebus",
+      "label": "Failure relay",
+      "sublabel": "Wraps 11 cron jobs",
+      "width": 144,
+      "sources": [
+        {
+          "path": "cron_failure_relay.py",
+          "line": 1,
+          "end_line": 24
+        },
+        {
+          "path": "cron_failure_relay.py",
+          "line": 42,
+          "end_line": 55
+        },
+        {
+          "path": "cron_failure_relay.py",
+          "line": 217,
+          "end_line": 256
+        }
+      ],
+      "tag": "exit code unchanged"
+    },
+    {
+      "id": "ops-tiers",
+      "lane": "ops",
+      "col": 3,
+      "type": "security",
+      "label": "Alert tier policy",
+      "sublabel": "Gate: log; action: push",
+      "width": 144,
+      "sources": [
+        {
+          "path": "alert_policy.py",
+          "line": 1,
+          "end_line": 16
+        },
+        {
+          "path": "alert_policy.py",
+          "line": 225,
+          "end_line": 256
+        },
+        {
+          "path": "cron_failure_relay.py",
+          "line": 151,
+          "end_line": 178
+        }
+      ],
+      "tag": "transient: if it lasts"
+    },
+    {
+      "id": "ops-events",
+      "lane": "ops",
+      "col": 4,
+      "type": "database",
+      "label": "Private gate events",
+      "sublabel": "+ failure diagnostics",
+      "width": 144,
+      "sources": [
+        {
+          "path": "autotrader.py",
+          "line": 744,
+          "end_line": 784
+        },
+        {
+          "path": "private_telemetry.py",
+          "line": 1,
+          "end_line": 50
+        },
+        {
+          "path": "run_cycle.py",
+          "line": 320,
+          "end_line": 361
+        }
+      ],
+      "tag": "not in the journal"
+    },
+    {
+      "id": "ops-weekly",
+      "lane": "ops",
+      "col": 5,
+      "type": "backend",
+      "label": "Weekly gate check",
+      "sublabel": "Recurring blocks only",
+      "width": 144,
+      "sources": [
+        {
+          "path": "gate_patterns.py",
+          "line": 1,
+          "end_line": 21
+        },
+        {
+          "path": "gate_patterns.py",
+          "line": 208,
+          "end_line": 256
+        },
+        {
+          "path": "cron/gate_patterns.sh",
+          "line": 1,
+          "end_line": 8
+        }
+      ],
+      "tag": "changes nothing"
     }
   ],
   "edges": [
     {
-      "id": "scout-evidence",
-      "to": "evidence",
+      "id": "scout-screen",
+      "from": "scout",
+      "to": "screen",
       "variant": "default",
       "role": "main",
-      "from": "scout",
-      "label": "ideas"
+      "label": "leads"
+    },
+    {
+      "id": "screen-evidence",
+      "from": "screen",
+      "to": "evidence",
+      "variant": "security",
+      "role": "main",
+      "label": "top 5"
+    },
+    {
+      "id": "table-screen",
+      "from": "volume-table",
+      "to": "screen",
+      "variant": "default",
+      "role": "branch",
+      "label": "if current",
+      "fromSide": "top",
+      "toSide": "bottom"
     },
     {
       "id": "evidence-admission",
@@ -1079,7 +1407,9 @@
       "variant": "security",
       "role": "main",
       "from": "qualify",
-      "label": "first pass"
+      "label": "first pass",
+      "fromSide": "bottom",
+      "toSide": "top"
     },
     {
       "id": "dossier-authority",
@@ -1116,6 +1446,27 @@
       "label": "clear"
     },
     {
+      "id": "pricing-proposal",
+      "from": "pricing",
+      "to": "proposal",
+      "variant": "default",
+      "role": "branch",
+      "label": "est. ask",
+      "fromSide": "top",
+      "toSide": "bottom"
+    },
+    {
+      "id": "pricing-block",
+      "from": "pricing",
+      "to": "price-block",
+      "variant": "security",
+      "role": "error",
+      "label": "blocked",
+      "labelDy": 24,
+      "fromSide": "bottom",
+      "toSide": "top"
+    },
+    {
       "id": "proposal-reviews",
       "to": "reviews",
       "variant": "default",
@@ -1136,7 +1487,7 @@
       "variant": "security",
       "role": "main",
       "from": "consensus",
-      "label": "both approve"
+      "label": "approved"
     },
     {
       "id": "final-submit",
@@ -1333,6 +1684,32 @@
       "role": "error",
       "variant": "security",
       "label": "rejected"
+    },
+    {
+      "id": "ops-windows-preflight",
+      "from": "ops-windows",
+      "to": "ops-preflight",
+      "role": "main"
+    },
+    {
+      "id": "ops-preflight-relay",
+      "from": "ops-preflight",
+      "to": "ops-relay",
+      "role": "main",
+      "label": "fails"
+    },
+    {
+      "id": "ops-relay-tiers",
+      "from": "ops-relay",
+      "to": "ops-tiers",
+      "role": "main",
+      "label": "failure"
+    },
+    {
+      "id": "ops-events-weekly",
+      "from": "ops-events",
+      "to": "ops-weekly",
+      "role": "main"
     }
   ],
   "cards": [
@@ -1340,9 +1717,18 @@
       "dot": "cyan",
       "title": "Discovery and focused evidence • no trading authority",
       "items": [
-        "Six code-owned search lanes: broad, SEC, issuer IR, reporting, undercovered wire and rotating sector. A one-turn tool-free selector admits at most five source-bound company/event pairs; policy skips never admit a sixth lead. Discovery does not require a two-source bundle.",
+        "Six code-owned search lanes: broad, SEC, issuer IR, reporting, undercovered wire and rotating sector. A one-turn tool-free selector returns source-bound company/event pairs: up to eight while the liquidity table is current, otherwise up to five. At most five go on to research; policy skips never admit a sixth lead. Discovery does not require a two-source bundle.",
         "Focused search, safety validation and fair allocation admit up to five URLs per candidate / 25 unique URLs; at most three singleton extraction supervisors run concurrently under one original deadline. Actual extraction envelopes, not search/model prose, establish page content; accepted focused pages can be reused.",
         "Ordinary fetch/cache, SEC dates and publication recovery precede ranking. At least two distinct accepted publisher domains are required. Evidence score uses provenance, independent/primary corroboration, completeness and freshness; scout order breaks ties."
+      ]
+    },
+    {
+      "dot": "cyan",
+      "title": "Liquidity screen before research • saves research time only",
+      "items": [
+        "One private table holds the average volume and last close of every US ticker, built from one Massive whole-market request per session. It is refreshed after the post-close run, with a catch-up at the premarket run. A failed refresh never fails a cycle.",
+        "While the table covers the last completed session, discovery asks for eight leads. It drops leads with no market data, a price under $1 or over $1,250, or an average under 400,000 shares a day, then keeps the best five in order. Dropped leads and reasons stay in the private run file.",
+        "A missing, stale or damaged table restores the earlier behaviour: five leads, unscreened. The table keeps the highest average across the windows the autotrader might use, so a lead is dropped only when every window fails. The autotrader's own fresh volume check stays authoritative."
       ]
     },
     {
@@ -1369,25 +1755,35 @@
       "items": [
         "Synthesis: 270 cumulative seconds across all candidates, no per-candidate cap. Enrichment: separate 90 cumulative seconds. Enrichment pauses synthesis charging but still consumes the 960-second absolute active deadline; outer research wrapper is 990 seconds. Minimum viable launch/reserve checks still apply.",
         "Prompt anchors actual UTC and New York as-of times and requires a future timezone-aware UTC ISO exit with 1–30 entry-inclusive holding sessions. No date repair. Intake checks exit-aware earnings through planned exit plus weekday blackout; the unchanged broker actual-session earnings gate remains authoritative.",
-        "Enrichment resolves trusted earnings and synchronized completed stock/SPY prices via Massive REST (credential read from Massive MCP configuration). Alpaca MCP supplies account/order/calendar and IEX quote truth. FRED is not integrated. Radar CLI runs also write a private best-effort enrichment trace (max 124 rows per attempt); it changes no budget, routing or gate.",
-        "Research reasoning subprocesses (discovery selector, focused search, synthesis, rescue, publication interpretation) run on the application-owned radar_model pin openai-codex / gpt-6.2-sol (ChatGPT OAuth provider), never the Hermes default; a missing or invalid pin fails closed before launch. Reviewers remain DeepSeek + GLM."
+        "Enrichment resolves trusted earnings and synchronized completed stock/SPY prices via Massive REST (credential read from Massive MCP configuration). Alpaca MCP supplies account, order and calendar truth, IEX trades and 15-minute-delayed consolidated quotes for entries, and IEX quotes for exits. FRED is not integrated. Radar CLI runs also write a private best-effort enrichment trace (max 124 rows per attempt); it changes no budget, routing or gate.",
+        "Research reasoning subprocesses (discovery selector, focused search, synthesis, rescue, publication interpretation) run on the application-owned radar_model pin openai-codex / gpt-6.2-sol (ChatGPT OAuth provider), never the Hermes default; a missing or invalid pin fails closed before launch. The two reviewers are separate pins: deepseek/deepseek-v4.1-flash-1214 and z-ai/glm-5.3-flash, both through Nous."
       ]
     },
     {
       "dot": "cyan",
       "title": "Producer / consumer cadence • New York time",
       "items": [
-        "Premarket 09:00 ET; radar 10:00–15:40 at :00/:20/:40. Autotrader UTC grid: 18,38,58 13-20 * * 1-5; NY slot AND weekday 09:30–16:00 fence accept 09:38/09:58, then 10:18–15:58 at :18/:38/:58. 09:18 and off-window fires do not execute; broker regular-session validation remains authoritative.",
+        "Premarket 09:00 ET; radar 10:00–15:40 at :00/:20/:40. Autotrader UTC grid: 18,38,58 13-20 * * 1-5; the NY slot and 09:30–16:00 window accept 09:38/09:58, then 10:18–15:58 at :18/:38/:58. Exchange holidays are skipped, and on 13:00 early closes no cycle starts at or after the bell. The broker calendar remains authoritative.",
         "Radar-to-consumer spacing is 18 minutes; 990-second wrapper leaves nominal 90 seconds, not guaranteed non-overlap. Reconciliation uses a separate :02/:12/:22/:32/:42/:52 grid and the shared nonblocking entry lock. Code-defined schedules are not installed-job readback.",
         "A cron-shaped pre-open URL-admission check wrapper is validation-only (config/DNS reads; no fetch, model, broker or ledger write): silent on pass, one SYSTEM_FAILURE line and exit 3 on failure. No committed schedule time; it does not prove research health."
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "Entry pricing • new buys only",
+      "items": [
+        "Estimated live bid and ask = latest IEX trade, odd lots included, plus or minus half the consolidated (SIP) spread. That spread comes from Alpaca's 15-minute-delayed quote. The buy limit is the estimated ask, rounded to the cent.",
+        "Four limits apply: the trade is at most 120 seconds old; the delayed consolidated spread is at most 600 bps; the trade is within 150 bps of the delayed midpoint; the limit is within 150 bps of the estimated ask. Missing, invalid or out-of-session inputs block.",
+        "No entry is possible before about 09:45 ET, because the delayed quote still predates the open. The 09:38 slot can therefore reconcile but normally cannot buy.",
+        "Trade age is checked before the paid review and again on a fresh snapshot before order intent. It is not re-judged on the older snapshot in between. Mechanical exits do not use this estimate; they still read the IEX bid and ask."
       ]
     },
     {
       "dot": "rose",
       "title": "Execution controls • checked-in configuration",
       "items": [
-        "Pinned configuration: enabled=true, paper; discovery_v2, focused retrieval and gap retrieval enabled. exact_owned_zero_fill_v1 permits three qualified pending parents. Daily cap is three submissions, including unknown submissions by original New York submission date.",
-        "Unchanged observed limits: $10,000 managed exposure; $750 per position (one whole share up to $1,250); planned risk <=$40; IEX spread <=600 bps; whole shares; no margin. Exit policy: enabled for time_stop and earnings_protection, at most 3 new exits per NY day, 10 bps marketable offset. These are checked-in settings, not new policy authorization.",
+        "Pinned configuration: enabled=true, paper; discovery_v2, focused retrieval and gap retrieval enabled. exact_owned_zero_fill_v1 permits three qualified pending parents. Daily cap is five submissions, including unknown submissions by original New York submission date.",
+        "Limits: $10,000 managed exposure; $750 per position, or exactly one whole share priced up to $1,250; planned risk <=$40; average volume >=400,000 shares a day; spread <=600 bps; whole shares; no margin. Exit policy: enabled for time_stop and earnings_protection, at most 5 new exits per NY day, 10 bps marketable offset. These are checked-in settings, not new policy authorization.",
         "Gross cash reserves exact pending notional once; available-net buying power is a separate cap and is not reduced twice. Pending notional also reserves exposure headroom. Unknown funding, manual/unlinked orders, partial fills and same-symbol pending entries block."
       ]
     },
@@ -1397,7 +1793,7 @@
       "items": [
         "Runs inside the autotrader cycle under the entry lock. Interrupted reprices are resolved read-only before reconciliation; the stage itself runs after pending/exit/protection reconciliation and before entries. Any EXIT/ALERT output ends the cycle and skips entries; an exit-stage failure prints SYSTEM_FAILURE exit_stage (exit 4).",
         "Time stop: last planned session counted on the broker calendar, entry day inclusive, or the planned_exit_at session if earlier. Earnings protection: a confirmed StockAnalysis or Nasdaq date today or by the next session; the earlier date wins, a lookup failure is never read as no report, past dates are ignored and estimates only alert. Windows close−22 / close−2 (15:38/15:58, early close 12:38/12:58) and 09:58 repeat each session; exit_stuck alerts after 3 sessions.",
-        "The only broker mutation is replace_order_by_id on the live bracket take-profit: limit = bid −10 bps floored, at most 150 bps below bid and above the stop (otherwise stop_zone: the stop owns it). Quote ≤120 s, spread ≤600 bps, broker quantity equal to managed quantity, at most 3 new exits per day. The stop leg stays live. Kill switch blocks exits; exit_policy.enabled=false disables exits only.",
+        "The only broker mutation is replace_order_by_id on the live bracket take-profit: limit = bid −10 bps floored, at most 150 bps below bid and above the stop (otherwise stop_zone: the stop owns it). IEX quote ≤120 s, IEX spread ≤600 bps, broker quantity equal to managed quantity, at most 5 new exits per day. The stop leg stays live; when the open-order list omits a held bracket stop, its status is read from the parent order. Kill switch blocks exits; exit_policy.enabled=false disables exits only.",
         "A rejected reprice only alerts (exit_replace_rejected); there is no cancel-and-sell fallback. Registered-OCO positions alert exit_protection_unsupported; a partial exit fill blocks until complete. Every action is written to private/exit_decisions.jsonl; reconciliation and the read-only watchdog follow ledgered replacements, and run_cycle relays EXIT_SUBMITTED / EXIT_DEFERRED / ALERT lines as notices (submission, not fill)."
       ]
     },
@@ -1406,7 +1802,7 @@
       "title": "Independent decision, not model-selected order fields",
       "items": [
         "Under an activated policy, any positive broker position blocks a new BUY (no add-on) before sizing and paid review; bounded broker observations must be under 120 seconds old and read within 120 seconds. The exact approved attempt is re-proven and rechecked under the entry lock before intent.",
-        "Python fixes ask, completed-bar levels, shares and entry metadata before hashing. Both independent tool-free reviewers receive that immutable proposal; only exact APPROVE/HOLD outputs are persisted, anything else is recorded as reviewer-unavailable. Both must approve; lower score >=0.55; R/R >=1.6.",
+        "Python fixes the estimated ask, completed-bar levels, shares and entry metadata before hashing. Both independent tool-free reviewers receive that immutable proposal; only exact APPROVE/HOLD outputs are persisted, anything else is recorded as reviewer-unavailable. Both must approve; lower score >=0.55; R/R >=1.6.",
         "New short 1–5-session intents expire at placement-session regular close; swing 6–30 at the next actual session close. Authoritative New York calendar handles early closes, DST and holidays. Entry deadline is not the investment holding deadline."
       ]
     },
@@ -1414,10 +1810,19 @@
       "dot": "amber",
       "title": "Source pin, not operational or deployment evidence",
       "items": [
-        "Frozen committed source: 1b68639. This documentation refresh does not deploy, activate policies or schedules, inspect accounts, call models or execute broker actions. Artifact checks establish diagram integrity, not runtime acceptance or release approval.",
+        "Frozen committed source: 304c370. This documentation refresh does not deploy, activate policies or schedules, inspect accounts, call models or execute broker actions. Artifact checks establish diagram integrity, not runtime acceptance or release approval.",
         "Expiry is OBSERVATION ONLY: SAFE_PARENT_CANCEL_VERIFIED=False. Legacy intents without metadata are never retrofitted. Passing a deadline never frees a slot, cash/exposure reservation or daily quota; exact confirmed lifecycle reconciliation is required.",
         "Reconciliation journals a saved pending entry only on an exact broker full fill (journal before lifecycle row; idempotent fill key). A saved partial readback may advance only to that exact full fill; partial accounting stays unsupported. verify_only reports managed_repair_required instead of writing.",
         "Stable outer Linux subreaper owns inner supervisor, wrapper and detached orphans. Caller pidfd and inherited entry-lock descriptions preserve authority until owned descendants are reaped. External custodian SIGKILL/OOM, container death and uninterruptible tasks remain outside the guarantee; no sandbox or broker rollback."
+      ]
+    },
+    {
+      "dot": "violet",
+      "title": "Outcomes and dashboard • measurement, not a trading input",
+      "items": [
+        "Outcome session 1 is the first regular close after research: the same day when researched before 16:00 ET, otherwise the next session. Sessions 1, 3, 5 and 10 are compared with SPY, for traded and untraded candidates.",
+        "The dashboard shows daily paper equity against dividend-adjusted SPY (S&P 500 proxy), rebased to the last day before the first trade, plus drawdown and a closed-trade record from broker-confirmed fills. Missing history is shown as unavailable.",
+        "Output stays field-allowlisted. Shadow calibration is separate from actual fills and performance."
       ]
     },
     {
@@ -1425,26 +1830,31 @@
       "title": "Portfolio watchdog • independent monitoring, never execution",
       "items": [
         "Mechanical: UTC 5 14-21 * * 1-5, only :05 inside a verified session; protection, quantity, exit horizon and exposure. Hard bound: 120 seconds.",
-        "Daily: UTC 15,45 17-22 * * 1-5, only close+15 / close+45. Adds managed-strategy versus account accounting, benchmark coverage and versioned-thesis monitoring. Hard bound: 900 seconds.",
+        "Daily: UTC 15,45 17-22 * * 1-5, only close+15 / close+45. Adds strategy and account accounting, benchmark coverage and versioned-thesis monitoring. Accounting is complete only when an exact replay of all broker activity matches account cash and every position; anything unproven stays a gap. Hard bound: 900 seconds.",
+        "Thesis monitoring needs SEC filings and the SEC results filing (8-K Item 2.02); issuer news is supplemental. Research may attach structured criteria (assumptions, breakers, KPIs, risks). They are monitoring-only: never a rejection reason and never shown to reviewers.",
         "Both read broker and operational ledgers and write only monitoring outputs. Research memory is excluded from operational authority, so an absent cache cannot disable monitoring; order coalescing tolerates only sub-microsecond timestamp rounding. Ledgered mechanical-exit replacements are followed read-only (a replaced leg with its attributed successor is not unknown protection). No order placement, cancellation, liquidation, journal repair or kill-switch changes."
       ]
     },
     {
       "dot": "amber",
-      "title": "Coverage gaps stay visible • no invented safety or performance",
+      "title": "Watchdog coverage and delivery • gaps stay visible, emitted is not delivered",
       "items": [
-        "Missing lineage, legacy baselines, incomplete financial evidence, unknown exact earnings times and benchmark gaps remain typed coverage limitations. SEC metadata is not extracted financial content.",
+        "Missing lineage, legacy baselines, incomplete financial evidence, missing SEC results filings and benchmark gaps remain typed coverage limitations. SEC metadata is not extracted financial content.",
         "A fully observed cancelled stop or expired holding horizon still forbids all-clear. Classification is a stateless, tool-free provider request; source workers do not receive broker credentials.",
-        "Watchdog state is shared under private/watchdog/: observations, condition state, source cutoffs, reports and alert outbox. Public output is field/value allowlisted, never raw source or model prose."
+        "Watchdog state is shared under private/watchdog/: observations, condition state, source cutoffs, reports and alert outbox. Public output is field/value allowlisted, never raw source or model prose.",
+        "The later daily slot retries only report installation, pending delivery and the completion marker, and only after an observation is committed. It does not repeat thesis retrieval or claim a fresh all-clear. Mechanical runs without exceptions and out-of-slot launches are silent.",
+        "Hermes cron relays sanitized stdout, not a provider receipt. Schema 1 retains legacy receiptless replay. Explicitly activated schema 2 separately records suppression/prepared/emitted/failed; urgent conditions remind after 24h and one daily summary follows installation. Emitted is not delivered. Activation was not inspected."
       ]
     },
     {
-      "dot": "violet",
-      "title": "Reporting retry and delivery • completion is not acknowledgment",
+      "dot": "amber",
+      "title": "Operations and alerts • monitoring only",
       "items": [
-        "The later daily slot retries report installation, pending-outbox delivery and completion marker only after an observation is already committed; it does not repeat thesis retrieval or claim fresh all-clear.",
-        "Mechanical runs without exceptions are silent; daily successful runs emit a report/coverage summary. Out-of-slot launches are silent no-ops, not completed observations.",
-        "Hermes cron relays sanitized stdout, not a provider receipt. Schema 1 retains legacy receiptless replay. Explicitly activated schema 2 separately records suppression/prepared/emitted/failed; urgent conditions remind after 24h and one daily summary follows installation. Emitted is not delivered. Activation was not inspected."
+        "Eleven cron entry points run through one failure relay. It passes output and exit codes through unchanged and, on failure, sends only a strict typed line; other output is withheld. Delivery is attempted, not confirmed.",
+        "Tiers for premarket, radar and autotrader: a working safety gate is logged, not pushed. A transient research or data fault is pushed on the 3rd failure in a row (then 6, 12, 24), when 4 of the last 6 runs fail, or on the first premarket failure. Everything else, including unknown codes, is pushed. Other jobs always push on failure.",
+        "If no new research candidate appears for two or more trading sessions, the stale-research gate is escalated once a day.",
+        "The pre-open preflight sends a fixed health prompt through both real reviewer commands. It proves reachability only and never changes whether the desk may trade.",
+        "Blocked cycles write private gate events, and untyped failures write typed diagnostics without raw text. The weekly check reads them and reports only recurring patterns: one gate blocking 40% or more of candidates, a repeat symbol, or blocked ideas that later beat SPY. It changes no setting."
       ]
     }
   ]
