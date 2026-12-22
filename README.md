@@ -311,6 +311,20 @@ The initial cutover is deliberately non-rolling because old JSONL-only writers d
 
 Keep the database private. Create consistent snapshots with `python3 sqlite_ledger.py backup --root /path/to/tradey-desk --output /secure/path/trading-journal.sqlite3`; the command uses SQLite's backup API, validates the snapshot, fsyncs it, and installs it atomically. Retain snapshots off-host and periodically test restoration. The broker remains authoritative for orders and fills; migration does not weaken fresh broker reconciliation.
 
+## Candidate outcomes
+
+The nightly post-close job scores every researched idea against SPY after 1, 3, 5 and 10
+sessions. The starting price is the first consolidated 5-minute price at least 18 minutes
+after research finished, not before 09:45 ET, and on the next session when research ends
+within 48 minutes of the close. SPY is read at the same bar. Session 1 is the entry day's close.
+
+- Rows carry `entry_basis: buyable_v1`. Older rows start from the previous close, which credits
+  moves the desk could not buy; they stay in the ledger but no report reads them.
+- The dashboard counts each stock once per entry day and keeps traded and skipped apart.
+- Costs, stops and targets are not included: this measures idea selection, not trade results.
+- Entry prices are read once and follow later splits. Reads are batched, and the job reports
+  `SYSTEM_FAILURE candidate_outcomes` if more than 5 and 20% of due scores are missing.
+
 ## Mechanical exits (Phase 1)
 
 `exit_engine.py` closes managed paper positions when their own plan says so,

@@ -13,6 +13,7 @@ import entry_eligibility
 from fastmcp import Client
 from broker_credentials import configured_alpaca_env
 from broker_normalization import ENTRY_QUOTE_FEED, average_volume, delayed_quote_request, entry_quote, find_mapping_with_keys, latest_trade_request, symbol_mapping, tool_arguments
+from market_calendar import regular_close
 from market_data import consolidated_daily_bars
 
 def text_result(result:Any)->Any:
@@ -202,12 +203,52 @@ async def daily_closes(a:Alpaca,symbol:str,start:str,now:datetime,adjustment:str
     if provider_error(raw):raise RuntimeError("market_data_unavailable")
     return completed_daily_bars(raw,symbol,now)
 
-async def candidate_outcome_prices(a:Alpaca,candidates:list[Any])->list[dict[str,Any]]:
-    """Closes 1/3/5/10/30 completed sessions after research, with SPY alongside.
+async def bars_by_symbol(a:Alpaca,symbols:list[str],args:dict[str,Any],size:int)->dict[str,list[dict[str,Any]]]:
+    """Bars for many symbols in few calls: one call per symbol exceeds the feed's rate limit.
 
-    One bounded read per symbol (not per candidate). A benchmark failure or a
-    failure of every symbol raises, so the nightly job reports it instead of
-    silently publishing nothing.
+    A symbol missing from a failed, truncated or incomplete batch is read again
+    alone; the feed leaves out one of two tickers it maps to the same company.
+    A symbol whose own read fails is left out.
+    """
+    gate=asyncio.Semaphore(4)
+    async def read(batch:list[str])->dict[str,list[dict[str,Any]]]:
+        found:dict[str,list[dict[str,Any]]]={}
+        try:
+            async with gate:raw=await a.call("get_stock_bars",{**args,"symbol":",".join(batch),"limit":10000})
+            if not provider_error(raw) and not raw.get("next_page_token"):found={s:symbol_bars(raw,s) for s in batch}
+        except Exception:pass
+        if len(batch)>1:
+            for part in await asyncio.gather(*(read([s]) for s in batch if not found.get(s))):found.update(part)
+        return found
+    parts=await asyncio.gather(*(read(symbols[i:i+size]) for i in range(0,len(symbols),size)))
+    return {s:rows for part in parts for s,rows in part.items()}
+
+async def entry_prices(a:Alpaca,wanted:list[tuple[str,datetime]],now:datetime)->dict[tuple[str,datetime],tuple[float,float]]:
+    """(stock, SPY) at the first consolidated 5-minute open at or after each time, same session."""
+    out={};sessions:dict[Any,list[tuple[str,datetime]]]={}
+    for symbol,at in wanted:sessions.setdefault(at.astimezone(NY).date(),[]).append((symbol,at))
+    for day,items in sessions.items():
+        close=regular_close(day);start=min(at for _,at in items)
+        end=min(datetime.combine(day,close,NY)-timedelta(minutes=1),now-SIP_DELAY) if close else start
+        if end<=start:continue
+        raw=await bars_by_symbol(a,["SPY",*sorted({s for s,_ in items}-{"SPY"})],{"timeframe":"5Min","adjustment":"split",
+            "start":start.astimezone(timezone.utc).isoformat(),"end":end.astimezone(timezone.utc).isoformat()},15)
+        def first(symbol:str,at:datetime)->tuple[datetime,float]|None:
+            points=((_bar_time(b),finite_number(b.get("o") if b.get("o") is not None else b.get("open"),positive=True)) for b in raw.get(symbol,[]))
+            return min(((t,p) for t,p in points if t is not None and t.tzinfo and p is not None and t>=at),default=None)
+        for symbol,at in items:
+            stock=first(symbol,at);spy=first("SPY",stock[0]) if stock else None
+            if spy:out[symbol,at]=(stock[1],spy[1])
+    return out
+
+async def candidate_outcome_prices(a:Alpaca,candidates:list[Any])->list[dict[str,Any]]:
+    """Closes 1/3/5/10/30 completed sessions after entry, with SPY alongside.
+
+    A candidate with ``entry_at`` is scored from the first price at or after it,
+    read once and then passed back as ``known_entry``. One without it (shadow
+    calibration) supplies its own entry price and counts from ``researched_at``.
+    Reads are batched. A benchmark failure or a failure of every symbol raises,
+    so the nightly job reports it instead of silently publishing nothing.
     """
     now=datetime.now(timezone.utc)
     rows=[]
@@ -216,31 +257,40 @@ async def candidate_outcome_prices(a:Alpaca,candidates:list[Any])->list[dict[str
         symbol=str(c.get("symbol","")).upper()
         try:at=datetime.fromisoformat(str(c.get("researched_at")).replace("Z","+00:00"))
         except ValueError:continue
-        if not re.fullmatch(r"[A-Z]{1,6}",symbol) or at.tzinfo is None or finite_number(c.get("spy_price"),positive=True) is None or finite_number(c.get("price"),positive=True) is None:continue
+        if not re.fullmatch(r"[A-Z]{1,6}",symbol) or at.tzinfo is None or (not c.get("entry_at") and (finite_number(c.get("spy_price"),positive=True) is None or finite_number(c.get("price"),positive=True) is None)):continue
+        if c.get("entry_at"):
+            at=datetime.fromisoformat(c["entry_at"])
+            if at>=now-SIP_DELAY:continue  # not buyable yet, or too recent to read
         rows.append((c,symbol,at))
     if not rows:return []
-    starts:dict[str,datetime]={}
-    for _,symbol,at in rows:starts[symbol]=min(starts.get(symbol,at),at)
-    earliest=min(starts.values())
-    gate=asyncio.Semaphore(8)
-    async def fetch(symbol:str,start:datetime):
-        async with gate:
-            try:return symbol,await daily_closes(a,symbol,start.astimezone(timezone.utc).date().isoformat(),now)
-            except Exception:return symbol,None
-    fetched=dict(await asyncio.gather(fetch("SPY",earliest),*(fetch(s,t) for s,t in starts.items() if s!="SPY")))
+    earliest=min(at for _,_,at in rows).astimezone(timezone.utc).date()
+    symbols=["SPY",*sorted({s for _,s,_ in rows}-{"SPY"})]
+    args={"timeframe":"1Day","start":earliest.isoformat(),"end":(now-SIP_DELAY).isoformat()}
+    if any(c.get("entry_at") for c,_,_ in rows):args["adjustment"]="split"
+    # Each response holds at most 10,000 bars across its symbols.
+    raw=await bars_by_symbol(a,symbols,args,max(1,min(50,9000//((now.date()-earliest).days+1))))
+    fetched={s:completed_daily_bars({s:bars},s,now) for s,bars in raw.items()}
     if fetched.get("SPY") is None:raise RuntimeError("outcome_benchmark_unavailable")
-    if all(v is None for k,v in fetched.items() if k!="SPY") and any(s!="SPY" for s in starts):raise RuntimeError("outcome_market_data_unavailable")
+    if len(symbols)>1 and not any(s in fetched for s in symbols[1:]):raise RuntimeError("outcome_market_data_unavailable")
+    entries=await entry_prices(a,[(s,at) for c,s,at in rows if c.get("entry_at") and not c.get("known_entry") and fetched.get(s)],now)
     out=[]
     for c,symbol,at in rows:
         closes=fetched.get(symbol)
         if not closes:continue
+        extra={};price,spy_price=c.get("price"),c.get("spy_price")
+        if c.get("entry_at"):
+            session=at.astimezone(NY).date().isoformat();session_close=dict(closes).get(session);known=c.get("known_entry");bought=entries.get((symbol,at))
+            if session_close is None or not (known or bought):continue
+            # A later split rescales every close, so carry the entry relative to its own session's close.
+            price,spy_price=(known["entry_price"]*session_close/known["entry_session_close"],known["spy_entry"]) if known else bought
+            extra={"entry_basis":"buyable_v1","entry_session":session,"entry_session_close":session_close}
         # Session h is the h-th regular close after research (same day if researched before 16:00 ET).
         local=at.astimezone(NY);first=local.date().isoformat()
         sb=[x for x in closes if x[0]>first or (x[0]==first and local.hour<16)];pb=dict(fetched["SPY"])
         prices={};spy_prices={}
         for h in (1,3,5,10,30):
             if len(sb)>=h and sb[h-1][0] in pb:prices[str(h)]=sb[h-1][1];spy_prices[str(h)]=pb[sb[h-1][0]]
-        if prices:out.append({"candidate_id":c.get("candidate_id"),"symbol":symbol,"researched_at":c["researched_at"],"entry_price":float(c["price"]),"spy_entry":float(c["spy_price"]),"prices":prices,"spy_prices":spy_prices,"traded":bool(c.get("traded"))})
+        if prices:out.append({"candidate_id":c.get("candidate_id"),"symbol":symbol,"researched_at":c["researched_at"],"entry_price":round(float(price),6),"spy_entry":float(spy_price),"prices":prices,"spy_prices":spy_prices,"traded":bool(c.get("traded")),**extra})
     return out
 
 def _history_points(raw:Any)->list[tuple[str,float]]:

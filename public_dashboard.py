@@ -6,6 +6,7 @@ import math
 import statistics
 import subprocess
 from broker_process import bridge_command, broker_executable, run_bridge
+from candidate_outcomes import one_per_entry, scored
 from pathlib import Path
 from typing import Any
 from durable_jsonl import read_jsonl
@@ -299,7 +300,7 @@ def build_data(root:Path=ROOT,portfolio_snapshot:dict[str,Any]|None=None)->dict[
     ledger=merge_overlay(ledger,load_overlay_rows(root,config,"ledger"),"ledger")
     candidates=merge_overlay(candidates,load_overlay_rows(root,config,"candidates"),"candidates")
     audit=merge_overlay(audit,load_overlay_rows(root,config,"audit"),"audit")
-    latest={str(r.get("candidate_id") or i):r for i,r in enumerate(raw_outcomes)}; outcomes=list(latest.values())
+    outcomes=one_per_entry(list(scored(raw_outcomes).values()))
     rejected=[r for r in ledger if r.get("status")=="rejected"]
     disagreements=[r for r in rejected if r.get("reason")=="model_disagreement" or "model_disagreement" in (r.get("reason") or [])]
     unavailable=[r for r in rejected if r.get("reason")=="reviewer_unavailable" or "reviewer_unavailable" in (r.get("reason") or [])]
@@ -478,7 +479,7 @@ fetch('dashboard.json').then(response=>{if(!response.ok)throw new Error('Dashboa
  <div class="layout"><div class="main-col">
  <section class="section"><div class="section-head"><div><div class="eyebrow">Broker-confirmed fills</div><h2>Trade record</h2></div><p>Closed round trips, average cost per symbol.</p></div><div class="panel portfolio-panel">${recordPanel(rec)}</div></section>
  <section class="section"><div class="section-head"><div><div class="eyebrow">From signal to fill</div><h2>Decision funnel</h2></div><p>More rejection is expected; the desk is not paid for activity.</p></div><div class="panel funnel">${funnel}</div><details class="panel candidate-card"><summary><span>View researched candidates</span><em>${number((d.researched_candidates||[]).length)} sanitized records</em></summary><div class="candidate-list" id="candidate-events">${candidateRows(d.researched_candidates||[])}</div></details></section>
- <section class="section"><div class="section-head"><div><div class="eyebrow">Selection quality vs SPY</div><h2>Candidate outcomes</h2></div><p>Average excess return; traded and skipped names are kept separate.</p></div>${outcomesBody}</section>
+ <section class="section"><div class="section-head"><div><div class="eyebrow">Selection quality vs SPY</div><h2>Candidate outcomes</h2></div><p>Average excess return from the first price the desk could have bought at, about 18 minutes after research. Each stock counts once per entry day.</p></div>${outcomesBody}</section>
  </div>
  <aside class="rail">
   <section class="panel card" aria-label="Desk status"><h2>Desk status <span class="badge ${s.enabled?'ok':'warn'}">${s.enabled?'Running':'Paused'} / ${esc((s.broker_mode||'paper').toUpperCase())}</span></h2><ul class="spec"><li><span>Managed exposure cap</span><b>${money(s.account_cap_usd)}</b></li><li><span>Maximum position</span><b>${money(s.max_position_usd)}${s.max_single_share_usd>s.max_position_usd?` · 1 share ≤ ${money(s.max_single_share_usd)}`:''}</b></li><li><span>Daily order limit</span><b>${number(s.max_daily_orders)}</b></li>${s.min_reward_risk==null?'':`<li><span>Minimum reward / risk</span><b>${esc(s.min_reward_risk)} : 1</b></li>`}<li><span>Last public activity</span><b>${shortTime(d.last_activity_at)}</b></li></ul></section>

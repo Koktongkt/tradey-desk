@@ -36,7 +36,8 @@ call before work starts (money, policy or trading behaviour).
 - **Main open problem:** from a buyable price, past ideas beat SPY by only +0.3% over 5
   sessions, 95% CI −0.8% to +1.5% (225 ideas). No edge is demonstrated. (+0.8%, quoted
   earlier the same day, counted two winners twice.)
-- **Do next:** measure `candidate_outcomes` from a buyable price, not the previous close.
+- **Scorecard fixed (this release):** `candidate_outcomes` now starts at the first price the
+  desk could have bought at. See the README section "Candidate outcomes".
 
 ### 2. Quiet stocks at exit time
 - **Why:** after the exit-pricing release about 6% of past exit moments still have no usable
@@ -118,6 +119,7 @@ call before work starts (money, policy or trading behaviour).
 
 From `candidate_outcomes`: 282 symbol-days since September; windows overlap. **These figures
 start from the previous close, so they include moves the desk could not buy** (see item 1).
+The ledger now holds buyable-price scores; redo any comparison on those before relying on it.
 - All qualified candidates: +1.85% mean excess vs SPY at 5 sessions, 55% hit rate; fades
   to ~0 by 10 sessions.
 - By reviewer verdict at 5 sessions: both approve +4.7%, split +3.5%, both hold +0.4%.

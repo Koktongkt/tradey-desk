@@ -32,6 +32,8 @@ from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
 
+from candidate_outcomes import scored
+
 ROOT = Path(__file__).resolve().parent
 ET = ZoneInfo("America/New_York")
 
@@ -238,10 +240,7 @@ def find_patterns(root: Path, today: dt.date) -> list[Finding]:
                 f"{SHARE_WINDOW_SESSIONS} sessions — research keeps picking a stock this gate rejects.", symbol))
 
     outcome_days = set(session_window(today, OUTCOME_WINDOW_SESSIONS))
-    outcomes: dict[str, dict] = {}
-    for row in _rows(root / "candidate_outcomes.jsonl"):
-        if isinstance(row.get("candidate_id"), str):
-            outcomes[row["candidate_id"]] = row
+    outcomes = scored(_rows(root / "candidate_outcomes.jsonl"))
     field = f"excess_{OUTCOME_HORIZON}s_pct"
     untraded: dict[str, tuple[str, float]] = {}  # candidate -> (symbol, excess)
     for key, outcome in outcomes.items():

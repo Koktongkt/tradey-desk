@@ -74,6 +74,7 @@
    "test_watchdog_schedule",
    "test_exit_policy",
    "test_exit_earnings",
+   "test_outcome_entry",
    "test_exit_bridge",
    "test_exit_ledger",
    "test_exit_reconciliation",

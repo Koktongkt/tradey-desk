@@ -196,7 +196,7 @@ class PipelineTests(unittest.TestCase):
             root=Path(td); (root/"public").mkdir()
             (root/"order_ledger.jsonl").write_text(json.dumps({"status":"rejected","reason":"model_disagreement","broker_order_id":"secret","timestamp":"x"})+"\n")
             (root/"trade_journal.jsonl").write_text("")
-            (root/"candidate_outcomes.jsonl").write_text(json.dumps({"traded":False,"excess_5s_pct":1.2})+"\n")
+            (root/"candidate_outcomes.jsonl").write_text(json.dumps({"candidate_id":"a","entry_basis":"buyable_v1","traded":False,"excess_5s_pct":1.2})+"\n")
             data=public_dashboard.build_data(root)
             blob=json.dumps(data)
             self.assertNotIn("broker_order_id",blob)
@@ -389,8 +389,8 @@ class PipelineTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             root=Path(td)
             outcomes=[
-                {"candidate_id":"a","traded":True,"excess_1s_pct":2.0,"excess_5s_pct":4.0},
-                {"candidate_id":"b","traded":False,"excess_1s_pct":-1.0,"excess_5s_pct":2.0},
+                {"candidate_id":"a","entry_basis":"buyable_v1","traded":True,"excess_1s_pct":2.0,"excess_5s_pct":4.0},
+                {"candidate_id":"b","entry_basis":"buyable_v1","traded":False,"excess_1s_pct":-1.0,"excess_5s_pct":2.0},
             ]
             (root/"candidate_outcomes.jsonl").write_text("\n".join(json.dumps(row) for row in outcomes)+"\n")
             data=public_dashboard.build_data(root)
@@ -427,7 +427,7 @@ class PipelineTests(unittest.TestCase):
     def test_dashboard_drops_private_candidate_outcome_details(self):
         with tempfile.TemporaryDirectory() as td:
             root=Path(td)
-            row={"candidate_id":"a","symbol":"AAPL","traded":False,"excess_5s_pct":1.2,"thesis":"private thesis","sources":[{"url":"private"}],"dossier_hash":"private"}
+            row={"candidate_id":"a","entry_basis":"buyable_v1","symbol":"AAPL","traded":False,"excess_5s_pct":1.2,"thesis":"private thesis","sources":[{"url":"private"}],"dossier_hash":"private"}
             (root/"candidate_outcomes.jsonl").write_text(json.dumps(row)+"\n")
             data=public_dashboard.build_data(root)
         self.assertEqual(data["outcomes"],[{"candidate_id":"a","symbol":"AAPL","traded":False,"excess_5s_pct":1.2}])

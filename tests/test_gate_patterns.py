@@ -33,7 +33,7 @@ class Desk:
                                         "researched_at": iso(day, 14)})
         if excess5 is not None:
             self.write("candidate_outcomes.jsonl", {"candidate_id": cid, "symbol": symbol, "researched_at": iso(day, 14),
-                                                    "traded": traded, "excess_5s_pct": excess5})
+                                                    "traded": traded, "excess_5s_pct": excess5, "entry_basis": "buyable_v1"})
         return cid, dossier
 
     def block(self, cand, symbol, day, reasons, stage="precheck", measured=None, times=1):

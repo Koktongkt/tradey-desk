@@ -46,10 +46,10 @@ class FakeAlpaca:
     async def call(self, name, values=None):
         self.calls.append((name, dict(values or {})))
         if name == "get_stock_bars":
-            symbol = values["symbol"]
-            if symbol in self.errors:
+            symbols = values["symbol"].split(",")
+            if self.errors & set(symbols):
                 return {"error": {"message": "Market data API error", "http_status": 403}}
-            return {"bars": {symbol: self.bars.get(symbol, [])}}
+            return {"bars": {symbol: self.bars.get(symbol, []) for symbol in symbols}}
         if name == "get_portfolio_history":
             return self.history
         return {}
@@ -60,14 +60,14 @@ class BridgeOutcomeTests(unittest.TestCase):
         return [{"candidate_id": "c1", "symbol": "AAA", "researched_at": "2026-09-08T14:00:00Z", "price": 100, "spy_price": 500},
                 {"candidate_id": "c2", "symbol": "BBB", "researched_at": "2026-09-09T14:00:00Z", "price": 50, "spy_price": 500}]
 
-    def test_one_read_per_symbol_with_sip_delay_and_session_alignment(self):
+    def test_one_batched_read_with_sip_delay_and_session_alignment(self):
         days = ["2026-09-08", "2026-09-09", "2026-09-10", "2026-09-11"]
         fake = FakeAlpaca({"AAA": [bar(d, 100 + i) for i, d in enumerate(days)],
                            "BBB": [bar(d, 50 + i) for i, d in enumerate(days)],
                            "SPY": [bar(d, 500 + i) for i, d in enumerate(days)]})
         out = asyncio.run(bridge.operation(fake, "outcomes", {"candidates": self.candidates()}))
         reads = [v for n, v in fake.calls if n == "get_stock_bars"]
-        self.assertEqual(sorted(v["symbol"] for v in reads), ["AAA", "BBB", "SPY"])
+        self.assertEqual([sorted(v["symbol"].split(",")) for v in reads], [["AAA", "BBB", "SPY"]])
         for v in reads:  # never ask for unlicensed recent SIP data
             self.assertLess(datetime.fromisoformat(v["end"]), datetime.now(timezone.utc) - timedelta(minutes=15))
         by_id = {r["candidate_id"]: r for r in out}
