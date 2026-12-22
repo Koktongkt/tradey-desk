@@ -1,17 +1,17 @@
-Estimate-only CLI output (graphifyy==0.9.75 `graphify benchmark graphify-out/graph.json`, revision 1b686390c81a1f8a04c2768d8893620527f00c4d); not measured runtime or token savings. Actual scoped whitespace words: 237250
+Estimate-only CLI output (graphifyy==0.9.75 `graphify benchmark graphify-out/graph.json`, revision 304c370133b0948ed90d59129ee357977d884b3e); not measured runtime or token savings. Actual scoped whitespace words: 262188
 
 
 graphify token reduction benchmark
 ──────────────────────────────────────────────────
-  Corpus:          295,200 words → ~393,600 tokens (naive)
-  Graph:           5,904 nodes, 15,250 edges
-  Avg query cost:  ~19,624 tokens
-  Reduction:       20.1x fewer tokens per query
+  Corpus:          330,600 words → ~440,800 tokens (naive)
+  Graph:           6,612 nodes, 16,976 edges
+  Avg query cost:  ~19,608 tokens
+  Reduction:       22.5x fewer tokens per query
 
   Per question:
-    [24.3x] how does authentication work
-    [27.3x] what is the main entry point
+    [24.2x] how does authentication work
+    [28.4x] what is the main entry point
     [11.7x] how are errors handled
-    [15.2x] what connects the data layer to the api
-    [49.0x] what are the core abstractions
+    [22.3x] what connects the data layer to the api
+    [65.5x] what are the core abstractions
 

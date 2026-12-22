@@ -1,69 +1,86 @@
 {
-  "revision": "1b686390c81a1f8a04c2768d8893620527f00c4d",
-  "checkout_head_at_verification": "1b686390c81a1f8a04c2768d8893620527f00c4d",
-  "selected_files_verified": 223,
+  "revision": "304c370133b0948ed90d59129ee357977d884b3e",
+  "checkout_head_at_verification": "304c370133b0948ed90d59129ee357977d884b3e",
+  "selected_files_verified": 247,
   "git_tree_sha256_match": true,
   "analysis_snapshot_bytes_match": true,
   "worktree_source_bytes_match": true,
   "scope_partition_matches_git_tree": true,
-  "tracked_paths_at_revision": 344,
-  "excluded_tracked_paths": 121,
-  "source_word_count": 237250,
-  "independent_second_build": "fresh copy of snapshot re-extracted and re-clustered in separate scratch dir: raw extraction identical and all 220 community memberships identical",
+  "tracked_paths_at_revision": 371,
+  "excluded_tracked_paths": 124,
+  "source_word_count": 262188,
+  "independent_second_build": "fresh copy of snapshot re-extracted (247 uncached files) and re-clustered in separate scratch dir: raw extraction identical and all 279 community memberships identical",
   "graph_counts": {
-    "nodes": 5904,
-    "edges": 15250,
-    "communities": 220
+    "nodes": 6612,
+    "edges": 16976,
+    "communities": 279
   },
   "raw_counts": {
-    "nodes": 5840,
-    "edges": 15856
+    "nodes": 6549,
+    "edges": 17620
   },
   "raw_confidence_counts": {
-    "EXTRACTED": 14905,
-    "INFERRED": 951
+    "EXTRACTED": 16608,
+    "INFERRED": 1012
   },
+  "community_labels": {
+    "reused_at_jaccard_0.5_or_more": 167,
+    "named_fresh": 112,
+    "unique": true,
+    "cover_every_community_key": true
+  },
+  "call_site_line_check": "341/342 unique quoted call edges have the callee name on the source line at the pin; the other is an aliased import (see STRUCTURAL_QUERY.txt)",
   "required_static_edges_verified": true,
   "required_static_edges": [
     [
       "alpha_radar_live_research",
       "alpha_radar_focused_retrieval",
-      "L2230"
+      "L2239"
     ],
     [
       "alpha_radar_live_research",
       "alpha_radar_gather_evidence",
-      "L2259"
+      "L2268"
     ],
     [
       "alpha_radar_live_research",
       "alpha_radar_synthesize_candidate",
-      "L2539"
+      "L2548"
+    ],
+    [
+      "alpha_radar_live_research",
+      "discovery_pipeline_discover",
+      "L2199"
     ],
     [
       "run_cycle_main",
       "run_cycle_scheduled_slot",
-      "L319"
+      "L478"
     ],
     [
       "run_cycle_main",
       "run_cycle_in_window",
-      "L321"
+      "L480"
     ],
     [
       "run_cycle_main",
       "run_cycle_execute",
-      "L324"
+      "L484"
+    ],
+    [
+      "run_cycle_main",
+      "run_cycle_refresh_liquidity_table",
+      "L483"
     ],
     [
       "autotrader_run_locked",
       "exit_engine_resolve_pending",
-      "L1587"
+      "L1691"
     ],
     [
       "autotrader_run_locked",
       "exit_engine_run_exit_stage",
-      "L1624"
+      "L1728"
     ],
     [
       "exit_engine_run_exit_stage",
@@ -83,12 +100,102 @@
     [
       "broker_mcp_bridge_operation",
       "broker_mcp_bridge_exit_operation",
-      "L185"
+      "L289"
     ],
     [
       "managed_reconciliation_reconcile_detailed_locked",
       "managed_reconciliation_exit_replacements",
       "L526"
+    ],
+    [
+      "discovery_pipeline_discover",
+      "liquidity_screen_load_table",
+      "L81"
+    ],
+    [
+      "discovery_pipeline_discover",
+      "discovery_pipeline_screen",
+      "L93"
+    ],
+    [
+      "discovery_pipeline_screen",
+      "liquidity_screen_apply",
+      "L29"
+    ],
+    [
+      "liquidity_screen_main",
+      "liquidity_screen_refresh",
+      "L160"
+    ],
+    [
+      "liquidity_screen_reason",
+      "position_caps_max_share_price",
+      "L135"
+    ],
+    [
+      "broker_mcp_bridge_operation",
+      "broker_normalization_latest_trade_request",
+      "L340"
+    ],
+    [
+      "broker_mcp_bridge_operation",
+      "broker_normalization_delayed_quote_request",
+      "L341"
+    ],
+    [
+      "broker_mcp_bridge_operation",
+      "broker_normalization_entry_quote",
+      "L425"
+    ],
+    [
+      "autotrader_run_locked",
+      "autotrader_pre_review_validation",
+      "L1833"
+    ],
+    [
+      "autotrader_run_locked",
+      "autotrader_post_review_validation",
+      "L1894"
+    ],
+    [
+      "autotrader_run_locked",
+      "autotrader_broker_review_validation",
+      "L1922"
+    ],
+    [
+      "autotrader_post_review_validation",
+      "autotrader_reviewed_plan_validation",
+      "L1516"
+    ],
+    [
+      "autotrader_broker_review_validation",
+      "autotrader_reviewed_plan_validation",
+      "L1533"
+    ],
+    [
+      "autotrader_reviewed_plan_validation",
+      "autotrader_validate_order_with_details",
+      "L1523"
+    ],
+    [
+      "cron_failure_relay_compose",
+      "alert_policy_classify",
+      "L159"
+    ],
+    [
+      "watchdog_cli_run_locked",
+      "watchdog_accounting_inception_account_baseline",
+      "L390"
+    ],
+    [
+      "watchdog_cli_run_locked",
+      "watchdog_thesis_approved_baselines",
+      "L427"
+    ],
+    [
+      "public_dashboard_build_data",
+      "public_dashboard_performance_history",
+      "L325"
     ]
   ],
   "browser_hash_bindings_verified": true,

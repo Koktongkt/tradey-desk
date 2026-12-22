@@ -4,6 +4,8 @@
 Usage: python graphify-out/rebuild.py REVISION /dedicated/analysis/directory
 Source bytes are read with git show, never imported or executed. Labels are
 reviewed separately after the first run, then --render regenerates outputs.
+Set GRAPHIFY_VIZ_NODE_LIMIT above the node count for --render (8000 for the
+6,612-node build); graphify refuses full-node HTML above 5,000 by default.
 """
 import argparse
 import collections

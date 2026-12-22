@@ -1,12 +1,12 @@
 {
   "title": "graphify - graphify-out/graph.html",
-  "nodes": 5904,
-  "edges": 15250,
-  "loaded_nodes": 5904,
-  "loaded_edges": 15250,
-  "network_nodes": 5904,
-  "communities_in_legend": 220,
-  "footer_stats": "5904 nodes · 15250 edges · 220 communities",
+  "nodes": 6612,
+  "edges": 16976,
+  "loaded_nodes": 6612,
+  "loaded_edges": 16976,
+  "network_nodes": 6612,
+  "communities_in_legend": 279,
+  "footer_stats": "6612 nodes · 16976 edges · 279 communities",
   "canvas": {
     "width": 960,
     "height": 980
@@ -21,12 +21,20 @@
       "integrity": "sha384-Ux6phic9PEHJ38YtrijhkzyJ8yQlH8i/+buBR8s3mAZOJrP1gwyvAcIYl3GWtpX1"
     }
   ],
-  "renderer": "Playwright 1.65.2 (Python, via uv) driving Chromium (ms-playwright chromium-1248 via executable_path)",
+  "renderer": "Playwright 1.66.1 (Python, via uv) driving Chrome Headless Shell (ms-playwright chromium_headless_shell-1248 via executable_path)",
   "chromium_version": "156.0.8078.4",
   "page_errors": [],
   "console_errors": [],
   "failed_requests": [],
   "search_checks": {
+    "entry_quote": [
+      "entry_quote()",
+      "test_entry_quote.py"
+    ],
+    "liquidity_screen": [
+      "liquidity_screen.py",
+      "test_liquidity_screen.py"
+    ],
     "run_exit_stage": [
       "run_exit_stage()"
     ],
@@ -37,19 +45,44 @@
       "exit_policy.py",
       "test_exit_policy.py"
     ],
-    "exit_ledger": [
-      "exit_ledger.py",
-      "test_exit_ledger.py"
+    "grouped_daily_closes": [
+      "grouped_daily_closes()"
     ],
-    "earnings_facts": [
-      "earnings_facts()"
+    "pre_review_validation": [
+      "pre_review_validation()"
+    ],
+    "broker_review_validation": [
+      "broker_review_validation()"
+    ],
+    "position_caps": [
+      "position_caps.py"
+    ],
+    "market_calendar": [
+      "market_calendar.py",
+      "test_market_calendar.py"
+    ],
+    "alert_policy": [
+      "alert_policy.py",
+      "test_alert_policy.py"
+    ],
+    "cron_failure_relay": [
+      "cron_failure_relay.py",
+      "test_cron_failure_relay.py"
+    ],
+    "gate_patterns": [
+      "gate_patterns.py",
+      "test_gate_patterns.py"
+    ],
+    "thesis_criteria": [
+      "test_thesis_criteria.py",
+      "thesis_criteria.py",
+      "Return monitoring fields plus thesis_criteria_status; never raises."
+    ],
+    "check_reviewer_readiness": [
+      "check_reviewer_readiness.py"
     ],
     "exit_operation": [
       "exit_operation()"
-    ],
-    "replacement_chain": [
-      "replacement_chain()",
-      ".test_replacement_chain_resolves_multi_step()"
     ],
     "synthesize_candidate": [
       "synthesize_candidate()"
@@ -62,11 +95,11 @@
     ]
   },
   "search_method": "typed into #search via keyboard input events; results read from #search-results",
-  "visual_inspection": "graph-preview.png and a run_exit_stage search screenshot inspected with vision: network drawn; sidebar search box, NODE INFO, community legend names (e.g. \"Live Radar Research Core\", \"Exit Engine Ledger Stage\", \"Watchdog Runtime Adapters\") and footer \"5904 nodes · 15250 edges · 220 communities\" render legibly; search result \"run_exit_stage()\" shown; no missing glyphs.",
-  "viz_node_limit_override": "graph has 5904 nodes > graphify default 5000 HTML limit; rendered full-node view with GRAPHIFY_VIZ_NODE_LIMIT=6000 (documented env knob). Browser loaded all nodes without page errors; layout is dense — use search/filters.",
-  "environment": "missing Chromium shared libs (atk, atk-bridge, atspi, cups, asound, Xdamage, plus avahi/XRes deps) provisioned by apt-get download + dpkg -x into isolated scratch via LD_LIBRARY_PATH; pip Playwright 1.65.2 expects headless-shell-1255, so the installed chromium-1248 build was launched via executable_path. No system or app dependency changes. Page served from a scratch copy over 127.0.0.1 http (empty favicon supplied so the local server adds no 404).",
-  "html_sha256": "2308e4639d2ca21042e1baf5981484412f5eece1dc81e381812e9e6e870511a7",
-  "preview_sha256": "e473abc52ba4af63c32b571ee8873dba8daafd39fca1eb2c4add0ae41a075119",
-  "revision": "1b686390c81a1f8a04c2768d8893620527f00c4d",
+  "visual_inspection": "graph-preview.png and an entry_quote search screenshot inspected with vision: network drawn; sidebar search box, NODE INFO, community legend names (e.g. \"Shared Test Module Imports\", \"Radar Synthesis And Policy\", \"Discovery Pipeline Modules\") and footer \"6612 nodes · 16976 edges · 279 communities\" render legibly; search results \"entry_quote()\" and \"test_entry_quote.py\" shown; no missing glyphs. Longer legend names are ellipsized by the sidebar width.",
+  "viz_node_limit_override": "graph has 6612 nodes > graphify default 5000 HTML limit; rendered full-node view with GRAPHIFY_VIZ_NODE_LIMIT=8000 (documented env knob; the previous pin used 6000). Browser loaded all nodes without page errors; layout is dense — use search/filters.",
+  "environment": "missing Chromium shared libs (atk, atk-bridge, atspi, asound, Xdamage) and their dependencies provisioned by apt-get download + dpkg -x into isolated scratch via LD_LIBRARY_PATH; pip Playwright 1.66.1 expects headless-shell-1260, so the installed 1248 build was launched via executable_path. No system or app dependency changes. Page served from a scratch copy over 127.0.0.1 http (empty favicon supplied so the local server adds no 404).",
+  "html_sha256": "166e8d9d95df3c45507817de84c4396601c21d7b01f959f10715414548ca4a7f",
+  "preview_sha256": "a0be6dc932a8ad7d2ca95a3b03be753f809a5efbd39e36196cc0a9a8661f596f",
+  "revision": "304c370133b0948ed90d59129ee357977d884b3e",
   "navigation": "local artifact file; no runtime app requested"
 }

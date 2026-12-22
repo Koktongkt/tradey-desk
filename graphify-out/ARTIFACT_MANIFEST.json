@@ -1,70 +1,70 @@
 {
-  "revision": "1b686390c81a1f8a04c2768d8893620527f00c4d",
-  "status": "offline-source-graph; not deployed",
+  "revision": "304c370133b0948ed90d59129ee357977d884b3e",
+  "status": "published documentation; offline source graph; not deployed",
   "files": {
     ".graphify_labels.json": {
-      "sha256": "e298a48879c92e38d35e5552716247697837eac569ccd40585a7136a40f8d1dc",
-      "bytes": 7721
+      "sha256": "21db8cc421c4f8c6f4529833e248e16df231b24d6e834a504e4b9154eff43a17",
+      "bytes": 10009
     },
     "BENCHMARK.txt": {
-      "sha256": "714ce40ff616b45fd4507d38534bc1bf38b5db1724d2322c03c05756b8070fa3",
+      "sha256": "81077b4eca0120f6baf90080dcd7a1d484cf4a96b0942d86eae4abc64080acd1",
       "bytes": 826
     },
     "BROWSER_VERIFICATION.json": {
-      "sha256": "1fef25e41c3e29190fa377fbe48c1f377182cc7fb63e3abbaadaea124e3bf0df",
-      "bytes": 3069
+      "sha256": "e3cef637b99a2ad388b3dfac37a0a870a8f8c6453e433f1c01828f1a1e5fb750",
+      "bytes": 3995
     },
     "EXTRACTION_AUDIT.json": {
-      "sha256": "806967a8422aa5b4626b3753730dfb8f7abd90797dc5100fdeb4e3edbe437c8c",
-      "bytes": 7623329
+      "sha256": "6985f86cd4249e96a514365edf75f0621f901a8ad2b61b4fa6e0e4d12461858a",
+      "bytes": 8471426
     },
     "GRAPH_HEALTH.json": {
-      "sha256": "feb2a2f908828ecbddd4cf5897cdfc015a67450ee4e8860785d3007e8e508856",
+      "sha256": "43a567acd7126fa62d35e41f12394d0faec87bd06312b7139afe632b6f90256e",
       "bytes": 5013
     },
     "GRAPH_REPORT.md": {
-      "sha256": "177edc24ea53a761a613e5d961be6d2730df1a5ad4c1abb6118a9dbc472c7eb0",
-      "bytes": 35171
+      "sha256": "c2c5db1b8d44a48b140e2540363f1e3696ff3b73bdda31b52017951d9166a55b",
+      "bytes": 41189
     },
     "README.md": {
-      "sha256": "f36ec0577e919a6297b7653eb4a6d651ef22ac48a983a85df141e8ab200a0dbd",
-      "bytes": 9152
+      "sha256": "af94fda82f2ce71531d2cd722104f1f84a8994f26e2651c248d1afb7f99fa7e8",
+      "bytes": 13893
     },
     "READONLY_VERIFICATION.json": {
-      "sha256": "93057a8b5de5df691852926de8c7f5529b5a7fd80f17b4d762b7072c4163aa35",
-      "bytes": 2438
+      "sha256": "c6811185c3f7c7662c1158063e62fab59c63149f9e3fba60d7e1b477b3bae798",
+      "bytes": 4864
     },
     "SOURCE_SCOPE.json": {
-      "sha256": "5c9b516f5aaf7ddda3ce2b573ba3fd0c8ae7d26f8e521ce34a252b81aa394432",
-      "bytes": 43248
+      "sha256": "b6fa213cbdab51c3ee9e4b6faeafc8aedb387e349592a63d3fc20e0cfb7c7de4",
+      "bytes": 47247
     },
     "STRUCTURAL_QUERY.txt": {
-      "sha256": "cbea8573ded862192cccc1584ffac79d7005ae623a62b3d63c975a2837ba647b",
-      "bytes": 91669
+      "sha256": "c24531094f1c3dc45ce693e4e9969bef59af972ac94b9f62f742f8aa1bfd6491",
+      "bytes": 156722
     },
     "cost.json": {
-      "sha256": "f9ab26af2ddfbdabde1d620b9d4387388595bccfcde9852af4ccf4fa7fb1ec28",
+      "sha256": "6e38adce4124ecdc0b9115853cee26273c55b804a97b1e7e160335d5d64a083f",
       "bytes": 209
     },
     "graph-preview.png": {
-      "sha256": "e473abc52ba4af63c32b571ee8873dba8daafd39fca1eb2c4add0ae41a075119",
-      "bytes": 1465848
+      "sha256": "a0be6dc932a8ad7d2ca95a3b03be753f809a5efbd39e36196cc0a9a8661f596f",
+      "bytes": 1557637
     },
     "graph.html": {
-      "sha256": "2308e4639d2ca21042e1baf5981484412f5eece1dc81e381812e9e6e870511a7",
-      "bytes": 6933012
+      "sha256": "166e8d9d95df3c45507817de84c4396601c21d7b01f959f10715414548ca4a7f",
+      "bytes": 7725435
     },
     "graph.json": {
-      "sha256": "09ec65e52c4f1bd208a09de24f915b45b80f666f13ec37ffbbf0fee703d4a25c",
-      "bytes": 8619452
+      "sha256": "f6d22bae95b936a31fd4366fd6269d63296db383480348e11e02226eafd72db4",
+      "bytes": 9600690
     },
     "manifest.json": {
-      "sha256": "2641b0e2cf93ca16fd54d64ba18e431e92bba1cc6ad579cb0136998133db2628",
-      "bytes": 40058
+      "sha256": "179e347d1696a394d7c2b660ffea9009cab75beaf6c29332175b11e6ba963ea4",
+      "bytes": 44353
     },
     "rebuild.py": {
-      "sha256": "bc9fcd01493ff1135b7f2814acf22587ddaff3135ec2ca5ec69738340dbe1123",
-      "bytes": 7353
+      "sha256": "1f2032622f4c8a6cf5aa077c1dc06fc76e14a2304624dc91c1445641d5a017f6",
+      "bytes": 7504
     }
   },
   "file_count_excluding_manifest": 16,
