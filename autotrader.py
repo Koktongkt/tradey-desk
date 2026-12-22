@@ -588,6 +588,8 @@ def validate_order_with_details(
         # The spread limit applies to the consolidated quote, not the estimate built from it.
         spread_quote = {"bid": quote_obj.get("delayed_bid"), "ask": quote_obj.get("delayed_ask")} if entry_feed else quote_obj
         spread = _spread_bps(spread_quote)
+        if entry_feed and _spread_bps(quote_obj) is None:
+            spread = None  # no usable live price: the limit could not be compared to anything
         if spread is None:
             e.append("unknown_spread")
             d["unknown_spread"] = {"quote_feed": snap.get("quote_feed"), "bid": spread_quote.get("bid"), "ask": spread_quote.get("ask")}

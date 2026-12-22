@@ -83,6 +83,14 @@ call before work starts (money, policy or trading behaviour).
   - Radar-stage gate blocks (e.g. `candidate_failed_qualification`) are not in gate events yet.
   - The same stock can appear in both the blocked group and the baseline.
 
+## Follow-ups from the entry-pricing release (small, non-blocking)
+
+- **Older tests still use the retired feed.** `test_safety` and `test_opportunity_execution`
+  configure `alpaca_iex`, so they exercise the legacy quote branch. Move them to the entry feed.
+- **Old trade reported as a sizing failure.** Sizing runs before the 120 s age check, so a
+  quiet, high-priced stock can be logged as `whole_share_unaffordable` instead of
+  `stale_quote`. It still blocks, with no review paid.
+
 ## Follow-ups from the liquidity-screen release (small, non-blocking)
 
 - **Table with missing sessions.** Up to 6 absent sessions still count as ready; if one

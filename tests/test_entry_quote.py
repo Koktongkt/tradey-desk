@@ -112,6 +112,15 @@ class GateTests(unittest.TestCase):
             self.assertIn(reason, errors)
             self.assertEqual(details[reason], {"quote_feed": ENTRY_QUOTE_FEED, "last_trade": None, "timestamp": None, "delayed_bid": 99.0, "delayed_ask": 98.0, "delayed_timestamp": "x"})
 
+    def test_missing_live_price_blocks_even_with_a_good_delayed_quote(self):
+        plan = {"action": "BUY", "symbol": "AMGN", "limit_price": 150.0, "quantity": 1, "order_type": "limit"}
+        for side in ("bid", "ask"):
+            for bad in (None, 0, -1.0, float("nan"), True, "100"):
+                with self.subTest(side=side, bad=bad):
+                    snap = {"quote": {**self.fresh(), side: bad}, "quote_feed": ENTRY_QUOTE_FEED}
+                    self.assertIn("unknown_spread", autotrader.broker_review_validation(plan, snap, CFG, 0, 0.0, set(), [])[0])
+        self.assertNotIn("unknown_spread", self.gate(self.fresh())[0])
+
     def test_trade_age_is_enforced_before_review_and_before_the_order_but_not_between(self):
         # The old snapshot ages while reviewers work; the fresh snapshot decides.
         quote = {**self.fresh(), "timestamp": (dt.datetime.now(UTC) - dt.timedelta(seconds=130)).isoformat()}
