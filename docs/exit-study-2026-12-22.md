@@ -29,15 +29,14 @@ in excess of the same dollars in SPY over the same minutes.
   Too few to conclude anything, but it is a reason not to switch.
 - Smallest gain this sample could reliably detect: about $3–5 per idea.
 
-## Follow-up (exploratory, not pre-registered)
+**Correction, same day:** the 206 ideas include two duplicates (DELL and CRWD, each entered twice
+on one day from ideas on neighbouring days). Without them (204 ideas) current rules are −1.94, V7
+is +1.15 (+3.09 vs current, 95% CI −0.15 to +6.35) and still nothing passes. The table is as first run.
 
-182 ideas with a full five sessions, excess over SPY:
+## Follow-up
 
-| Measured from | Mean | 95% CI |
-|---|---|---|
-| Research-file price (previous close) | +2.0% | +0.2% to +3.9% |
-| Price the desk could buy at | +0.8% | −0.6% to +2.1% |
-| Already gone before entry | +1.3% | +0.2% to +2.4% |
+First published here as +0.8% after a buyable entry, which counted those two large winners twice.
+Corrected and extended in [entry-delay-study-2026-12-22.md](entry-delay-study-2026-12-22.md): +0.3%.
 
 ## Checks
 

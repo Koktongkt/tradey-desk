@@ -30,11 +30,13 @@ call before work starts (money, policy or trading behaviour).
   targets and holding periods. Details: [exit-study-2026-12-22.md](exit-study-2026-12-22.md).
 - **Shadow-track only:** 2.5×ATR stop with a 5-session limit (+$3.07 per idea vs current
   rules, Holm p 0.24). Re-test on ideas dated after 2026-12-07 only, same script and rules.
-- **Bigger finding:** past ideas beat SPY by 2.0% at 5 sessions from the research-file price
-  (the previous close), but 1.3 points came before the desk could buy. From a buyable price
-  it is +0.8%, 95% CI −0.6% to +2.1%.
-- **Do next:** split that lost 1.3% into overnight gap, time to discovery and research-to-order
-  delay; and measure `candidate_outcomes` from a buyable price, not the previous close.
+- **Entry-delay study, also done:** the move before the desk can buy is an overnight gap, not
+  desk delay, so no speed change. Details:
+  [entry-delay-study-2026-12-22.md](entry-delay-study-2026-12-22.md).
+- **Main open problem:** from a buyable price, past ideas beat SPY by only +0.3% over 5
+  sessions, 95% CI −0.8% to +1.5% (225 ideas). No edge is demonstrated. (+0.8%, quoted
+  earlier the same day, counted two winners twice.)
+- **Do next:** measure `candidate_outcomes` from a buyable price, not the previous close.
 
 ### 2. Quiet stocks at exit time
 - **Why:** after the exit-pricing release about 6% of past exit moments still have no usable
