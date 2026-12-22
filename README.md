@@ -324,7 +324,8 @@ within 48 minutes of the close. SPY is read at the same bar. Session 1 is the en
 - Costs, stops and targets are not included: this measures idea selection, not trade results.
 - Entry prices are read once and follow later splits. Reads are batched, and the job reports
   `SYSTEM_FAILURE candidate_outcomes` if more than 5 and 20% of due scores are missing,
-  or if none of 3 or more new ideas could be scored.
+  or if 3 or more ideas from the last 7 days are still unscored and none of them recovered that
+  night. An outage of new scores therefore shows on the next trading night.
 
 ## Mechanical exits (Phase 1)
 
