@@ -190,15 +190,29 @@ class WiringTests(unittest.TestCase):
     def run_mode(self,mode):
         import run_cycle
         commands=[]
-        def execute(cmd,**kw):commands.append((Path(cmd[1]).name,cmd[2:],kw));return 0
-        with patch('sys.argv',['run_cycle.py',mode]),patch.object(run_cycle,'scheduled_slot',return_value=True),patch.object(run_cycle,'in_window',return_value=True),patch.object(run_cycle,'completed_today',return_value=False),patch.object(run_cycle,'mark_completed'),patch.object(run_cycle,'execute',side_effect=execute):
+        def execute(cmd,**kw):commands.append(Path(cmd[1]).name);return 0
+        with patch('sys.argv',['run_cycle.py',mode]),patch.object(run_cycle,'scheduled_slot',return_value=True),patch.object(run_cycle,'in_window',return_value=True),patch.object(run_cycle,'completed_today',return_value=False),patch.object(run_cycle,'mark_completed'),patch.object(run_cycle,'execute',side_effect=execute),patch.object(run_cycle,'refresh_liquidity_table',side_effect=lambda:commands.append('refresh')):
             self.assertEqual(run_cycle.main(),0)
         return commands
 
     def test_refresh_runs_after_close_and_catches_up_before_premarket(self):
-        pre=self.run_mode('premarket');self.assertEqual([c[0] for c in pre],['liquidity_screen.py','alpha_radar.py']);self.assertEqual(pre[0][1],['refresh']);self.assertNotIn('audit_mode',pre[0][2])
-        self.assertEqual([c[0] for c in self.run_mode('postclose')][-1],'liquidity_screen.py')
-        for mode in ('radar','autotrader'):self.assertNotIn('liquidity_screen.py',[c[0] for c in self.run_mode(mode)])
+        self.assertEqual(self.run_mode('premarket'),['refresh','alpha_radar.py'])
+        self.assertEqual(self.run_mode('postclose')[-1],'refresh')
+        for mode in ('radar','autotrader'):self.assertNotIn('refresh',self.run_mode(mode))
+
+    def test_refresh_child_is_silent_whatever_happens(self):
+        import run_cycle
+        outcomes=(subprocess.TimeoutExpired('x',1),OSError('no python'),[subprocess.CompletedProcess([],3,'SYSTEM_FAILURE x','boom')])
+        for effect in outcomes:
+            out=io.StringIO()
+            with self.subTest(effect=str(effect)),patch.object(run_cycle,'DIAGNOSTICS_ENABLED',True),patch.object(run_cycle.subprocess,'run',side_effect=effect) as child,contextlib.redirect_stdout(out),contextlib.redirect_stderr(out):
+                self.assertIsNone(run_cycle.refresh_liquidity_table())
+            self.assertEqual(out.getvalue(),'');self.assertEqual(Path(child.call_args.args[0][1]).name,'liquidity_screen.py')
+
+    def test_refresh_never_starts_outside_a_real_scheduled_process(self):
+        import run_cycle
+        with patch.object(run_cycle.subprocess,'run') as child:run_cycle.refresh_liquidity_table()
+        child.assert_not_called()
 
     def test_live_config_uses_one_shared_400k_limit(self):
         cfg=json.loads((Path(__file__).resolve().parents[1]/'autonomy_config.json').read_text())
