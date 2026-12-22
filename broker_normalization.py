@@ -1,7 +1,8 @@
 """Pure normalization helpers for nested Alpaca MCP responses."""
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, time, timedelta, timezone
+from decimal import ROUND_HALF_UP, Decimal
 import math
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -87,6 +88,67 @@ def daily_bars_request(symbol: str, start: str, end: str) -> dict[str, Any]:
 def latest_quote_request(symbol: str) -> dict[str, Any]:
     """Request the account-compatible execution reference explicitly."""
     return {"symbol": symbol, "feed": "iex"}
+
+
+# Entry pricing. IEX's own bid/ask is one venue and is often far from the market,
+# but its trades print at market prices. So: live price from the latest IEX trade,
+# spread from the consolidated quote the data plan serves 15 minutes late.
+ENTRY_QUOTE_FEED = "alpaca_iex_trade_delayed_sip_spread"
+SESSION_OPEN = time(9, 30)
+DELAYED_QUOTE_MAX_AGE = timedelta(minutes=45)
+
+
+def latest_trade_request(symbol: str, now: datetime) -> dict[str, Any]:
+    """Latest IEX trade, odd lots included (the "latest trade" tools omit them)."""
+    stamp = lambda value: value.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return {"symbol": symbol, "start": stamp(now - timedelta(minutes=30)), "end": stamp(now), "limit": 1, "sort": "desc", "feed": "iex"}
+
+
+def delayed_quote_request(symbol: str) -> dict[str, Any]:
+    return {"symbol": symbol, "feed": "delayed_sip"}
+
+
+def _price(value: Any) -> float | None:
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or value <= 0:
+        return None
+    return float(value)
+
+
+def _moment(value: Any) -> datetime | None:
+    try:
+        parsed = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return parsed if parsed.tzinfo else None
+
+
+def entry_quote(trades: Any, delayed: Any, symbol: str, now: datetime) -> dict[str, Any]:
+    """Estimated live bid/ask for a new entry, or no prices plus an ``unavailable`` reason.
+
+    ``timestamp`` is the live trade's time. ``delayed_move_bps`` is how far that
+    trade is from the delayed midpoint, for the caller's cross-check.
+    """
+    rows, late = symbol_bars(trades, symbol), symbol_mapping(delayed, symbol)
+    trade = rows[0] if rows else {}
+    last, traded_at = _price(trade.get("p")), _moment(trade.get("t"))
+    bid, ask, quoted_at = _price(late.get("bp")), _price(late.get("ap")), _moment(late.get("t"))
+    quote: dict[str, Any] = {
+        "bid": None, "ask": None, "timestamp": trade.get("t"), "last_trade": last,
+        "delayed_bid": bid, "delayed_ask": ask, "delayed_timestamp": late.get("t"),
+    }
+    local = now.astimezone(ZoneInfo("America/New_York"))
+    opened = datetime.combine(local.date(), SESSION_OPEN, local.tzinfo)
+    if quoted_at is not None and quoted_at < opened and now - opened < timedelta(minutes=16):
+        return {**quote, "unavailable": "delayed_quote_before_open"}
+    if (last is None or traded_at is None or bid is None or ask is None or ask < bid
+            or quoted_at is None or quoted_at < opened or now - quoted_at > DELAYED_QUOTE_MAX_AGE):
+        return {**quote, "unavailable": "unknown_spread"}
+    half = (Decimal(str(ask)) - Decimal(str(bid))) / 2
+    cents = lambda value: float(value.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
+    live_bid, live_ask = cents(Decimal(str(last)) - half), cents(Decimal(str(last)) + half)
+    if live_bid <= 0:
+        return {**quote, "unavailable": "unknown_spread"}
+    return {**quote, "bid": live_bid, "ask": live_ask, "delayed_move_bps": round(abs(last / ((bid + ask) / 2) - 1) * 10000, 4)}
 
 
 def massive_daily_bars(value: Any) -> list[dict[str, Any]]:

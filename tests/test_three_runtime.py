@@ -49,6 +49,7 @@ class ThreeRuntimeTests(unittest.TestCase):
         fields={
             'get_account_info':(), 'get_all_positions':(), 'get_orders':('status','limit','nested'),
             'get_asset':('symbol',), 'get_stock_latest_quote':('symbol_or_symbols','feed'),
+            'get_stock_trades':('symbols','start','end','limit','sort','feed'),
             'get_calendar':('start','end','date_type'), 'get_order_by_client_id':('client_order_id',),
             'place_stock_order':('symbol','side','type','qty','time_in_force','limit_price','client_order_id','order_class','take_profit_limit_price','stop_loss_stop_price'),
         }
@@ -79,7 +80,8 @@ class ThreeRuntimeTests(unittest.TestCase):
         elif name=='get_all_positions':raw=[]
         elif name=='get_orders':raw=copy.deepcopy(self.parents)
         elif name=='get_asset':raw=dict(symbol=values['symbol'],tradable=True,asset_class='us_equity',exchange='NASDAQ',name='Dell Technologies Inc.',fractionable=True)
-        elif name=='get_stock_latest_quote':raw={'DELL':dict(bp=99.98,ap=100,t=Clock.instant.isoformat())}
+        elif name=='get_stock_trades':raw={'trades':{'DELL':[dict(p=99.99,t=Clock.instant.isoformat())]},'next_page_token':None}
+        elif name=='get_stock_latest_quote':raw={'DELL':dict(bp=99.98,ap=100,t=(Clock.instant-dt.timedelta(minutes=15)).isoformat())}
         elif name=='get_calendar':raw=copy.deepcopy(self.calendar)
         elif name=='get_order_by_client_id':raw=copy.deepcopy(next(parent for parent in self.parents if parent['client_order_id']==values['client_order_id']))
         elif name=='place_stock_order':

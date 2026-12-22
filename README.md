@@ -13,7 +13,7 @@ A fail-closed, paper-first Alpaca trading desk. Submission requires `autonomy_co
 - DeepSeek V4.1 Flash (`deepseek/deepseek-v4.1-flash`) and Z.ai GLM 5.3 Flash (`z-ai/glm-5.3-flash`) run through Nous Portal OAuth. They receive the same immutable evidence and canonical proposal in separate, concurrent, tool-free Hermes processes. Any unavailable, malformed, low-confidence, vetoing, hash-mismatched, or disagreeing review strips the order.
 - The execution bridge is deterministic Python and exposes only stock limit bracket placement with a stable Alpaca `client_order_id`.
 - Liquidity and technical levels use adjusted Massive consolidated daily aggregates and exclude the current partial session. The research model no longer supplies volume, stop, or target values.
-- Every market-data value carries explicit provenance. By explicit paper-trading policy, Alpaca IEX is the permitted execution-reference quote and its one-venue spread is checked against the configured spread limit; it is never labeled or described as consolidated NBBO.
+- Every market-data value carries explicit provenance. By explicit paper-trading policy, the permitted entry reference is the latest Alpaca IEX trade plus or minus half the 15-minute-delayed consolidated spread, and that spread is checked against the configured spread limit; it is never labeled or described as consolidated NBBO.
 - Earnings timing uses an exact sourced event timestamp. The deterministic broker-calendar path classifies it as upcoming, reported, or unknown and applies the blackout only to upcoming events within the configured session window. Holding horizons include the entry session, whereas earnings distance excludes today: execution therefore blocks when `earnings_sessions_away <= max(holding_sessions - 1, 0) + earnings_blackout_sessions`. The two-session buffer is unchanged; events on either of the first two sessions after the planned exit remain blocked. Radar's cheap weekday-only preflight remains provisional; the broker calendar is authoritative for weekends and exchange holidays.
 - Reward/risk is recomputed from the exact final limit, stop, and target. Model-stated ratios are overwritten, and final limit prices must remain close to the fresh permitted quote.
 - Only confirmed fills enter `trade_journal.jsonl`; every proposal/rejection/placement/fill/failure enters `order_ledger.jsonl`. Pending acceptance/lifecycle observations never create a phantom confirmed fill.
@@ -59,7 +59,7 @@ adapter update. Keep scheduled recovery separate from this boundary proof.
 1. **Research:** the radar proposes a sourced thesis, catalyst, setup type, exact `planned_exit_at`, and horizon rationale. It does not choose an executable limit, stop, target, quantity, confidence, or reward/risk.
 2. **Pending first, then broker and market truth:** operational reconciliation observes pending orders before missing/stale/already-reviewed candidate skips. Pending acceptance does not suppress a later eligible candidate; confirmed-exit return paths are separate. Exact saved zero-fill parent/child ownership is required; unknown/manual/unlinked orders, partial fills and same-symbol pending entries block. A sealed current-snapshot/local-state proof is required for the conditional three-parent path. Deterministic code reads gross-cash and available-net buying-power contracts and authoritative regular-session open/close calendar rows. Gross cash reserves pending notional once; net buying power is capped separately, never subtracted twice; exposure headroom also reserves pending notional. No margin spending is authorized. **Snapshot:** deterministic code retrieves the current Alpaca paper account, positions, open orders, common-stock eligibility, fresh two-sided IEX quote, completed Massive consolidated daily bars/volume, earnings state, and Alpaca exchange sessions through the planned exit.
 3. **Horizon and new-intent deadline:** immutable forward-only entry metadata is hashed with the proposal: short 1–5 sessions at placement-session regular close; swing 6–30 at the next actual session regular close, using New York calendar/DST/holidays/early closes. It is not the investment holding deadline. Expiry is **OBSERVATION ONLY**, safe parent cancellation capability remains false, and legacy intents without metadata (including legacy UBER) are never retrofitted. Passing a deadline never frees a slot, cash/exposure reservation or daily quota; exact broker-confirmed lifecycle reconciliation is required. **Horizon classification:** Python counts exchange sessions and assigns the rubric: **1–5 sessions = `short_1_5`**; **6–30 sessions = `swing_6_30`**. Missing calendars, invalid ranges, and any supplied session-count mismatch fail closed.
-4. **Canonical proposal:** for a BUY, Python fixes the limit to the fresh IEX ask and derives stop/target from completed daily bars. Momentum/breakout setups use 1.25× ATR risk and a 2.25× ATR target; 6–30-session fundamental/industry setups use 1.5× ATR risk and a 3× ATR target; pullback/mean-reversion setups use the buffered 10-session low and 20-session high. The independent 1.6:1 reward/risk gate can still reject any geometry. Python computes a positive whole-share quantity under every risk/cash/exposure cap, then SHA-256 hashes the immutable proposal.
+4. **Canonical proposal:** for a BUY, Python fixes the limit to the estimated live ask (see [Entry pricing](#entry-pricing)) and derives stop/target from completed daily bars. Momentum/breakout setups use 1.25× ATR risk and a 2.25× ATR target; 6–30-session fundamental/industry setups use 1.5× ATR risk and a 3× ATR target; pullback/mean-reversion setups use the buffered 10-session low and 20-session high. The independent 1.6:1 reward/risk gate can still reject any geometry. Python computes a positive whole-share quantity under every risk/cash/exposure cap, then SHA-256 hashes the immutable proposal.
 5. **Independent review:** both reviewers evaluate exactly that proposal hash. They return only `proposal_hash`, `decision`, 0–5 component scores, fatal flags, and normalized reason codes; they cannot alter the order.
 6. **Deterministic aggregation:** Python applies fixed horizon-specific rubric weights, requires both approvals, rejects fatal flags or malformed/hash-mismatched responses, and uses the lower reviewer score. The current go/no-go threshold is **0.55**; it is an uncalibrated conviction score, not a win probability and not a sizing multiplier.
 7. **Final safety and execution:** all quote, spread, reward/risk (**minimum 1.6:1**), planned-risk, cash, exposure, earnings, eligibility, order-count, and account-state checks run again against fresh broker data. Initial pre-review proof and post-review revalidation are followed by fresh broker-review requalification; all three stages run under the canonical cross-process `.entry_state.lock`, with contention fail-closed. Only the exact reviewed GTC limit bracket with attached stop and target may be submitted, followed by broker readback and reconciliation.
@@ -128,6 +128,28 @@ Discovery's search-only toolset, two model turns, advisory `--run-budget 130`,
 165-second stage timeout, overall research cutoff, evidence gates and schedules
 are unchanged. More result capacity is not a demonstrated qualification gain;
 compare actual tool-call counts, sourceable candidates and stage latency after release.
+
+## Entry pricing
+
+IEX is one venue, and its own bid/ask is often far from the market, but its trades print
+at market prices. New buys are therefore priced as **latest IEX trade ± half the
+consolidated (SIP) spread**, where the spread comes from Alpaca's 15-minute-delayed feed
+(included in the current plan). `broker_normalization.entry_quote` builds it; the feed
+name is `alpaca_iex_trade_delayed_sip_spread`.
+
+- The trade must be at most 120 seconds old (`stale_quote`) and the spread at most 600 bps
+  (`spread_too_wide`). These limits are unchanged.
+- The trade must be within `max_delayed_quote_move_bps` (**150**) of the delayed midpoint,
+  otherwise `price_moved_since_delayed_quote`.
+- No entries before about 09:45 ET, while the delayed quote is still from before the open
+  (`delayed_quote_before_open`). Missing or invalid inputs block with `unknown_spread`.
+- Odd-lot trades count, so the bridge uses `get_stock_trades`; Alpaca's "latest trade"
+  tools leave them out and return older prices.
+- Mechanical exits still use the IEX quote.
+
+Replay of 275 research moments (Sep 8 – Dec 21, 2026): usable 90% versus 81% for the IEX
+quote; estimated ask never more than 68 bps from the real one, versus 12% of IEX asks more
+than 150 bps too high.
 
 ## Liquidity screen before research
 

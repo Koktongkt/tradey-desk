@@ -1076,7 +1076,8 @@ class TradeySafetyTests(unittest.TestCase):
         self.assertIs(cfg["allow_fractional_shares"], False)
         self.assertEqual(cfg["max_position_usd"], 750)
         self.assertEqual(cfg["max_single_share_usd"], 1250)
-        self.assertEqual(cfg["allowed_quote_feeds"], ["alpaca_iex"])
+        self.assertEqual(cfg["allowed_quote_feeds"], ["alpaca_iex_trade_delayed_sip_spread"])
+        self.assertEqual(cfg["max_delayed_quote_move_bps"], 150)
         self.assertEqual(cfg["max_limit_deviation_bps"], 150)
         self.assertEqual(cfg["max_spread_bps"], 600)
         self.assertEqual(cfg["max_planned_risk_per_trade_usd"], 40)
@@ -1119,6 +1120,7 @@ class TradeySafetyTests(unittest.TestCase):
                     "max_limit_deviation_bps": 35,
                     "limit_deviation_reference": "fresh_executable_side_quote",
                     "limit_deviation_formula": "abs(approved_limit-reference)/reference*10000",
+                    "quote_basis": "bid/ask is the latest live IEX trade plus or minus half the consolidated spread; quote.timestamp is that live trade. delayed_* fields are about 15 minutes old by design, are used only for the spread and a price cross-check, and are not evidence of a stale quote",
                     "candidate_prices_authoritative": False,
                 },
             )

@@ -19,6 +19,7 @@ call before work starts (money, policy or trading behaviour).
 | Tiered cron alerts | `9dea57e` | Gate / transient / action tiers; research-drought escalation; strict `DETAIL` line. 30-day replay: 458 failure exits → 90 pushes. |
 | Private gate events | `9dea57e` | `private/gate_events.jsonl`: one row per block with candidate link and measured values. Plain owner-only file, never the SQLite journal. |
 | Liquidity screen before research; volume limit 500k → 400k | this release | Was item 4. One daily whole-market table, 8 leads requested, best 5 tradeable kept. 30-day replay at 400k: 177 of 1,153 leads and 19 of 157 dossiers dropped; no run left with fewer than 2 leads. |
+| Entry pricing: IEX trade + delayed consolidated spread | this release | Was item 2. Free on the current plan. 30-day replay: 22 of 23 volume-qualified dossiers that were spread-blocked and never reviewed get a usable price. |
 | Weekly gate-pattern check (Fri 17:45 ET) | `9dea57e` | Silent unless a gate pattern recurs: share ≥40%, repeat symbol, per-stock counterfactual vs untraded baseline. |
 
 ## Open — ranked by expected impact
@@ -35,20 +36,12 @@ call before work starts (money, policy or trading behaviour).
   Pre-register the metric before running.
 - **Type:** analysis only. Any policy change is a **decision**.
 
-### 2. Spread data: IEX-only quotes overstate spreads — **decision**
-- **Why:** quote/liquidity gates were the #1 blocker (107 blocks in 30 days). The
-  spread gate reads Alpaca IEX (one venue). Examples: AMGN 1,064 bps, TGT 1,079 bps,
-  LHX 879 bps; median spread-blocked quote 1,568 bps. Real NBBO spreads are pennies.
-- **Options:**
-  - (a) buy a consolidated SIP/NBBO quote feed (Alpaca paid tier or Massive): a spending decision;
-  - (b) judge liquidity on consolidated dollar volume and anchor the limit to the last
-    consolidated trade (the limit order already caps price).
-- **Note:** the 600 bps limit itself is a mandate value; changing it is a separate decision.
-- **Measured 2026-12-22:** of 91 IEX spread blocks in 30 days, 83 had consolidated (SIP)
-  quotes at the block time and all 83 were inside 600 bps (median 29). For names passing
-  the volume gate the IEX ask was a median 627 bps from the real ask; a 16-minute-old SIP
-  quote (free on the current plan) was within 150 bps in 40 of 45 cases. The IEX ask also
-  sets entry, stop and size, so removing only the spread check would be unsafe.
+### 2. Exit quotes still come from IEX — **decision**
+- **Why:** entries now use the latest IEX trade plus the delayed consolidated spread
+  (shipped); mechanical exits still read the IEX bid/ask, which is often far from the
+  market. `exit_quote_unusable` deferred 4 exits in 30 days.
+- **Do:** measure IEX bid error at past exit moments first, then decide whether to reuse
+  `entry_quote` for exits.
 
 ### 3. Give reviewers the inputs their rubric scores
 - **Why:** market regime, fundamental trajectory and valuation carry 25% (short) / 40%

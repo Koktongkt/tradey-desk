@@ -17,9 +17,10 @@
   "liquidity_screen_enabled": true,
   "max_spread_bps": 600,
   "allowed_quote_feeds": [
-    "alpaca_iex"
+    "alpaca_iex_trade_delayed_sip_spread"
   ],
   "max_limit_deviation_bps": 150,
+  "max_delayed_quote_move_bps": 150,
   "max_planned_risk_per_trade_usd": 40,
   "min_reward_risk": 1.6,
   "min_approval_confidence": 0.55,

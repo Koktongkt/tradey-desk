@@ -23,6 +23,7 @@ import time
 from pathlib import Path
 import subprocess
 import position_caps
+from broker_normalization import ENTRY_QUOTE_FEED
 from broker_errors import BrokerSnapshotError, snapshot_failure, transported_reason
 from broker_process import bridge_command as broker_command, broker_executable, run_bridge
 from typing import Any
@@ -335,6 +336,9 @@ def build_canonical_proposal(candidate:dict[str,Any],snapshot:dict[str,Any],cfg:
     if errors:return None,errors
     quote=snapshot.get("quote") or {}
     ask=quote.get("ask")
+    if quote.get("unavailable"):
+        if details is not None:details[quote["unavailable"]]={"quote_feed":snapshot.get("quote_feed")}
+        return None,[quote["unavailable"]]
     if not _valid_price(ask):return None,["invalid_stop_or_target"]
     entry=Decimal(str(ask)).quantize(Decimal("0.01"))
     if snapshot.get("technical_bars_feed")!="massive_consolidated_completed_daily":
@@ -455,6 +459,7 @@ def build_review_bundle(candidate: dict[str, Any], snapshot: dict[str, Any], pro
 DIAGNOSTIC_THRESHOLD_KEYS = {
     "max_spread_bps", "max_limit_deviation_bps", "min_reward_risk",
     "earnings_blackout_sessions", "min_average_volume", "max_quote_age_seconds",
+    "max_delayed_quote_move_bps",
 }
 
 
@@ -578,6 +583,12 @@ def validate_order_with_details(
                 "spread_bps": round(spread, 4), "quote_feed": snap.get("quote_feed"),
                 "max_spread_bps": cfg["max_spread_bps"],
             }
+        if snap.get("quote_feed") == ENTRY_QUOTE_FEED:
+            # The spread is 15 minutes old: trust it only while the price is close to it.
+            move, limit_move = quote_obj.get("delayed_move_bps"), cfg.get("max_delayed_quote_move_bps", 0)
+            if isinstance(move, bool) or not isinstance(move, (int, float)) or not move <= limit_move:
+                e.append("price_moved_since_delayed_quote")
+                d["price_moved_since_delayed_quote"] = {"delayed_move_bps": move, "max_delayed_quote_move_bps": limit_move}
         reference=quote_obj.get("ask") if action=="BUY" else quote_obj.get("bid")
         if _valid_price(limit_price) and _valid_price(reference):
             deviation=abs(Decimal(str(limit_price))-Decimal(str(reference)))/Decimal(str(reference))*Decimal("10000")
@@ -1012,6 +1023,7 @@ def independent_reviews(bundle: dict[str, Any], cfg: dict[str, Any]) -> list[dic
         "max_limit_deviation_bps": cfg["max_limit_deviation_bps"],
         "limit_deviation_reference": "fresh_executable_side_quote",
         "limit_deviation_formula": "abs(approved_limit-reference)/reference*10000",
+        "quote_basis": "bid/ask is the latest live IEX trade plus or minus half the consolidated spread; quote.timestamp is that live trade. delayed_* fields are about 15 minutes old by design, are used only for the spread and a price cross-check, and are not evidence of a stale quote",
         "candidate_prices_authoritative": False,
     }
     with concurrent.futures.ThreadPoolExecutor(max_workers=2) as executor:

@@ -19,7 +19,8 @@ class _FakeAlpaca:
             "get_all_positions": [],
             "get_orders": [],
             "get_asset": {"symbol": "AAPL", "tradable": True, "asset_class": "us_equity", "exchange": "NASDAQ", "name": "Apple Inc.", "fractionable": True},
-            "get_stock_latest_quote": {"AAPL": {"bp": 100.0, "ap": 100.1, "t": "2026-09-01T14:00:00Z"}},
+            "get_stock_trades": {"next_page_token": None, "trades": {"AAPL": [{"p": 100.05, "t": "2026-09-01T14:00:00Z"}]}},
+            "get_stock_latest_quote": {"AAPL": {"bp": 100.0, "ap": 100.1, "t": "2026-09-01T13:45:00Z"}},
             "get_calendar": [dict(date=date,open="09:30",close="16:00") for date in ("2026-09-01","2026-09-02","2026-09-03","2026-09-04","2026-09-08")],
             "get_stock_bars": {
                 "AAPL": [{"t": f"2026-09-{index:02d}", "c": 100 + index} for index in range(1, 31)],
@@ -110,7 +111,7 @@ class BrokerBridgeTests(unittest.IsolatedAsyncioTestCase):
         technical = [{"open": 99.0, "high": 101.0, "low": 98.0, "close": 100.0, "volume": 1_000_000.0, "timestamp": 1}]
         cases = (
             ("test_snapshot_uses_massive_volume_and_explicit_provenance", {"symbol": "AAPL", "earnings_sessions_away": 8}, [{"volume": 12_000_000}], False,
-             {"average_volume": 12_000_000, "volume_feed": "massive_consolidated", "quote_feed": "alpaca_iex"}),
+             {"average_volume": 12_000_000, "volume_feed": "massive_consolidated", "quote_feed": "alpaca_iex_trade_delayed_sip_spread"}),
             ("test_snapshot_returns_completed_consolidated_technical_bars", {"symbol": "AAPL"}, technical, False,
              {"technical_bars": technical, "average_volume": 1_000_000.0, "technical_bars_feed": "massive_consolidated_completed_daily"}),
             ("test_snapshot_returns_exchange_sessions_through_planned_exit", {"symbol": "AAPL", "planned_exit_at": "2026-09-03T20:00:00Z", "earnings_event_at": "2026-09-01T20:05:00Z"}, [{"volume": 12_000_000}], True,
@@ -335,7 +336,7 @@ class BrokerBridgeTests(unittest.IsolatedAsyncioTestCase):
                 patch("broker_mcp_bridge.consolidated_daily_bars", return_value=[]):
             snap = await broker_mcp_bridge.operation(EntryAlpaca(), "snapshot", {"symbol": "AAPL"})
         self.assertEqual(calls, ["get_account_info", "get_all_positions", "get_orders",
-                                 "get_asset", "get_stock_latest_quote", "get_calendar"])
+                                 "get_asset", "get_stock_trades", "get_stock_latest_quote", "get_calendar"])
         observation = snap["entry_observation"]
         self.assertEqual(observation["version"], 1)
         for stamp in (observation["started_at"], observation["finished_at"]):

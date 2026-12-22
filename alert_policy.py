@@ -36,6 +36,7 @@ DROUGHT_TODAY_COUNTS_AFTER = dt.time(11, 0)  # radar starts 10:00 ET
 GATE_TOKENS = frozenset({
     # Quote / liquidity checks
     "spread_too_wide", "liquidity_failed", "stale_quote",
+    "price_moved_since_delayed_quote", "delayed_quote_before_open",
     "limit_price_too_far_from_quote",
     # Reviewer judgment
     "consensus_hold", "model_disagreement", "low_confidence", "reviewer_veto",
@@ -82,6 +83,8 @@ DESCRIPTIONS: dict[str, tuple[str, str | None]] = {
     "unknown_spread": ("No usable bid/ask quote to measure the spread.", _G),
     "liquidity_failed": ("Average daily volume is below the minimum liquidity limit.", _G),
     "stale_quote": ("The latest quote was too old to price an order safely.", _G),
+    "price_moved_since_delayed_quote": ("The live price has moved too far from the 15-minute-old market quote.", _G),
+    "delayed_quote_before_open": ("The 15-minute-old market quote was still from before the open.", _G),
     "limit_price_too_far_from_quote": ("The planned limit price moved too far from the live quote.", _G),
     "consensus_hold": ("Both reviewer models said HOLD, so no order was approved.", _G),
     "model_disagreement": ("The two reviewer models disagreed, so no order was approved.", _G),

@@ -12,7 +12,7 @@ from zoneinfo import ZoneInfo
 import entry_eligibility
 from fastmcp import Client
 from broker_credentials import configured_alpaca_env
-from broker_normalization import average_volume, find_mapping_with_keys, latest_quote_request, symbol_mapping, tool_arguments
+from broker_normalization import ENTRY_QUOTE_FEED, average_volume, delayed_quote_request, entry_quote, find_mapping_with_keys, latest_quote_request, latest_trade_request, symbol_mapping, tool_arguments
 from market_data import consolidated_daily_bars
 
 def text_result(result:Any)->Any:
@@ -332,12 +332,13 @@ async def operation(a:Alpaca,op:str,p:dict[str,Any])->Any:
         now=datetime.now(timezone.utc)
         read_started=now
         monotonic_start=time.monotonic()
-        account,positions,orders,asset,quote,technical_bars=await asyncio.gather(
+        account,positions,orders,asset,trades,delayed,technical_bars=await asyncio.gather(
             a.call("get_account_info"),
             a.call("get_all_positions"),
             complete_open_orders(a),
             a.call("get_asset",{"symbol":symbol}),
-            a.call("get_stock_latest_quote",latest_quote_request(symbol)),
+            a.call("get_stock_trades",latest_trade_request(symbol,now)),
+            a.call("get_stock_latest_quote",delayed_quote_request(symbol)),
             asyncio.to_thread(consolidated_daily_bars,symbol),
         )
         calendar=[]
@@ -364,8 +365,7 @@ async def operation(a:Alpaca,op:str,p:dict[str,Any])->Any:
         # actual-session blackout proof below do. Distance may be non-exact.
         calendar=await a.call("get_calendar",{"start":calendar_start.isoformat(),"end":calendar_end.isoformat(),"date_type":"TRADING"})
         # The entry observation binds start/end wall times and the actual
-        # monotonic read window around the existing snapshot/review reads;
-        # request counts, order and concurrency are unchanged.
+        # monotonic read window around the snapshot/review reads.
         read_finished=datetime.now(timezone.utc)
         # Entry-authorization reads are strict on both transport paths:
         # malformed non-envelope position payloads never normalize to [].
@@ -408,7 +408,6 @@ async def operation(a:Alpaca,op:str,p:dict[str,Any])->Any:
         funding={key:finite_number(ac.get(key)) if not isinstance(ac.get(key),bool) else None
                  for key in ("cash","buying_power")}
         funding={key:value if value is not None and value>=0 else None for key,value in funding.items()}
-        q=symbol_mapping(quote,symbol) or first_dict(quote)
         ar=symbol_mapping(asset,symbol) or first_dict(asset)
         return {
             "captured_at":now.isoformat().replace("+00:00","Z"),
@@ -423,8 +422,8 @@ async def operation(a:Alpaca,op:str,p:dict[str,Any])->Any:
             "open_orders":listish(orders),
             "entry_observation":entry_observation,
             "asset":{"symbol":symbol,"tradable":ar.get("tradable"),"class":ar.get("class") or ar.get("asset_class"),"exchange":ar.get("exchange"),"name":ar.get("name"),"fractionable":ar.get("fractionable"),"leveraged":ar.get("leveraged",False),"inverse":ar.get("inverse",False)} if ar else None,
-            "quote":{"bid":q.get("bid_price") or q.get("bp") or q.get("bid"),"ask":q.get("ask_price") or q.get("ap") or q.get("ask"),"timestamp":q.get("timestamp") or q.get("t")} if q else None,
-            "quote_feed":"alpaca_iex",
+            "quote":entry_quote(trades,delayed,symbol,now),
+            "quote_feed":ENTRY_QUOTE_FEED,
             "average_volume":average_volume(technical_bars),
             "volume_feed":"massive_consolidated",
             "technical_bars":technical_bars,

@@ -5,6 +5,7 @@ from durable_jsonl import read_jsonl
 # Only reversible broker/market-condition failures may reuse an approved dossier.
 RETRYABLE_EXECUTION_REASONS = frozenset({
     "liquidity_failed", "spread_too_wide", "unknown_spread",
+    "price_moved_since_delayed_quote", "delayed_quote_before_open",
     "consolidated_volume_unavailable", "quote_feed_unavailable",
     "limit_price_too_far_from_quote", "stale_quote", "quote_timestamp_unknown",
     "unknown_cash", "insufficient_cash", "unknown_buying_power",

@@ -108,7 +108,8 @@ class RenderTests(unittest.TestCase):
         self.assertEqual(lines[-1], "Details: hermes cron runs f6c60b34cd5c")
 
     def test_transient_message_reports_streak_and_start(self):
-        streak = policy.Streak(count=3, since=dt.datetime(2026, 12, 21, 15, 20, tzinfo=UTC))
+        today = dt.datetime.now(policy.ET).replace(hour=10, minute=20, second=0, microsecond=0)  # older days render with a date
+        streak = policy.Streak(count=3, since=today.astimezone(UTC))
         subject, body = policy.render("Tradey Alpha Radar", "6c847cc3fb50", 3,
                                       "SYSTEM_FAILURE research_scout_timeout", "transient", None, streak)
         self.assertEqual(subject, "⚠️ Tradey Alpha Radar: failing 3 runs in a row (exit 3)")

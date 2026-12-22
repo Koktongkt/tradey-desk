@@ -21,6 +21,7 @@
    "test_managed_reconciliation",
    "test_market_data",
    "test_liquidity_screen",
+   "test_entry_quote",
    "test_radar_notifications",
    "test_research_memory_keys",
    "test_research_memory_store",

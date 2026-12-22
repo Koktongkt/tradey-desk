@@ -60,7 +60,7 @@ class ValidateOrderDetailsTests(unittest.TestCase):
         self.assertAlmostEqual(d["midpoint"], 101.5)
         self.assertAlmostEqual(d["spread_bps"], (105.0 - 98.0) / 101.5 * 10000, places=1)
         self.assertEqual(d["max_spread_bps"], 600)
-        self.assertEqual(d["quote_feed"], "alpaca_iex")
+        self.assertEqual(d["quote_feed"], "alpaca_iex_trade_delayed_sip_spread")
 
     def test_limit_deviation_records_reference_and_threshold(self):
         snap = _snapshot()
@@ -108,7 +108,7 @@ class ValidateOrderDetailsTests(unittest.TestCase):
         errors, details = autotrader.validate_order_with_details(_order(), snap, _cfg(), 0, 0.0, set())
         self.assertIn("quote_feed_unavailable", errors)
         self.assertEqual(details["quote_feed_unavailable"]["quote_feed"], "unknown_feed")
-        self.assertEqual(details["quote_feed_unavailable"]["allowed_quote_feeds"], ["alpaca_iex"])
+        self.assertEqual(details["quote_feed_unavailable"]["allowed_quote_feeds"], ["alpaca_iex_trade_delayed_sip_spread"])
 
 
 def _candidate(root):
