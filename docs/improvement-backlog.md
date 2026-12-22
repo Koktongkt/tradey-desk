@@ -18,28 +18,28 @@ call before work starts (money, policy or trading behaviour).
 | Expose opaque `unspecified` failures | `8cd6a8e` | Typed private cycle-failure diagnostics; v3 entry-authority reasons allowlisted. |
 | Tiered cron alerts | `9dea57e` | Gate / transient / action tiers; research-drought escalation; strict `DETAIL` line. 30-day replay: 458 failure exits → 90 pushes. |
 | Private gate events | `9dea57e` | `private/gate_events.jsonl`: one row per block with candidate link and measured values. Plain owner-only file, never the SQLite journal. |
-| Liquidity screen before research; volume limit 500k → 400k | this release | Was item 4. One daily whole-market table, 8 leads requested, best 5 tradeable kept. 30-day replay at 400k: 177 of 1,153 leads and 19 of 157 dossiers dropped; no run left with fewer than 2 leads. |
-| Entry pricing: IEX trade + delayed consolidated spread | this release | Was item 2. Free on the current plan. 30-day replay: 22 of 23 volume-qualified dossiers that were spread-blocked and never reviewed get a usable price. |
+| Liquidity screen before research; volume limit 500k → 400k | `2f04272` | Was item 4. One daily whole-market table, 8 leads requested, best 5 tradeable kept. 30-day replay at 400k: 177 of 1,153 leads and 19 of 157 dossiers dropped; no run left with fewer than 2 leads. |
+| Entry pricing: IEX trade + delayed consolidated spread | `304c370` | Was item 2. Free on the current plan. 30-day replay: 22 of 23 volume-qualified dossiers that were spread-blocked and never reviewed get a usable price. |
 | Weekly gate-pattern check (Fri 17:45 ET) | `9dea57e` | Silent unless a gate pattern recurs: share ≥40%, repeat symbol, per-stock counterfactual vs untraded baseline. |
 
 ## Open — ranked by expected impact
 
-### 1. Offline study of stop/exit design
-- **Why:** 16 of 20 closed paper trades exited at the protective stop (avg −6.3%).
-  Win rate 20% vs ~35% needed at ~1.8–2.0 reward/risk. 7 of the 16 stopped names
-  were above entry 5 sessions later. n=20, p≈0.12: suggestive, not proof.
-- **Current:** stops at 1.25×ATR (momentum) / 1.5×ATR (swing), set right after the
-  catalyst, when intraday ranges are widest.
-- **Do:** replay all qualified dossiers (~354) on daily and intraday bars with planned
-  risk held constant at $40 (a wider stop means fewer shares, not more risk). Compare:
-  2–2.5×ATR, daily-close-triggered stops, time-stop only, next-day pullback entry.
-  Pre-register the metric before running.
-- **Type:** analysis only. Any policy change is a **decision**.
+### 1. Stop/exit study — done 2026-12-22, no rule change
+- **Result:** none of 8 alternatives passed the pre-registered test. Keep current stops,
+  targets and holding periods. Details: [exit-study-2026-12-22.md](exit-study-2026-12-22.md).
+- **Shadow-track only:** 2.5×ATR stop with a 5-session limit (+$3.07 per idea vs current
+  rules, Holm p 0.24). Re-test on ideas dated after 2026-12-07 only, same script and rules.
+- **Bigger finding:** past ideas beat SPY by 2.0% at 5 sessions from the research-file price
+  (the previous close), but 1.3 points came before the desk could buy. From a buyable price
+  it is +0.8%, 95% CI −0.6% to +2.1%.
+- **Do next:** split that lost 1.3% into overnight gap, time to discovery and research-to-order
+  delay; and measure `candidate_outcomes` from a buyable price, not the previous close.
 
 ### 2. Exit quotes still come from IEX — **decision**
 - **Why:** entries now use the latest IEX trade plus the delayed consolidated spread
   (shipped); mechanical exits still read the IEX bid/ask, which is often far from the
-  market. `exit_quote_unusable` deferred 4 exits in 30 days.
+  market. `exit_quote_unusable` deferred exits 4 times in 30 days, hitting both time exits
+  the desk has ever made: GEO (one slot) and ZETA (three slots, sold a session late).
 - **Do:** measure IEX bid error at past exit moments first, then decide whether to reuse
   `entry_quote` for exits.
 
@@ -112,10 +112,12 @@ call before work starts (money, policy or trading behaviour).
 
 ## Signal-quality snapshot (for context)
 
-From `candidate_outcomes`: 282 symbol-days since September; close-to-close from research
-time, not executable fills; windows overlap.
+From `candidate_outcomes`: 282 symbol-days since September; windows overlap. **These figures
+start from the previous close, so they include moves the desk could not buy** (see item 1).
 - All qualified candidates: +1.85% mean excess vs SPY at 5 sessions, 55% hit rate; fades
   to ~0 by 10 sessions.
 - By reviewer verdict at 5 sessions: both approve +4.7%, split +3.5%, both hold +0.4%.
 - Funnel (30 days to 2026-12-21): 147 qualified dossiers → 8 orders → 4 fills.
-  Lifetime closed paper trades: 4 wins / 16 losses, −$183.
+  Lifetime closed paper trades to 2026-12-21: 27 closed, 8 wins / 19 losses, −$45.23
+  (19 stops, 6 targets, 2 time exits). An earlier version said 20 closed, 4 wins, −$183; it
+  missed the six September entries and the ZETA exit.
