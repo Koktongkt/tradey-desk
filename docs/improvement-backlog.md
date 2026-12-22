@@ -18,7 +18,7 @@ call before work starts (money, policy or trading behaviour).
 | Expose opaque `unspecified` failures | `8cd6a8e` | Typed private cycle-failure diagnostics; v3 entry-authority reasons allowlisted. |
 | Tiered cron alerts | `9dea57e` | Gate / transient / action tiers; research-drought escalation; strict `DETAIL` line. 30-day replay: 458 failure exits → 90 pushes. |
 | Private gate events | `9dea57e` | `private/gate_events.jsonl`: one row per block with candidate link and measured values. Plain owner-only file, never the SQLite journal. |
-| Liquidity screen before research; volume limit 500k → 400k | this release | Was item 4. One daily whole-market table, 8 leads requested, best 5 tradeable kept. 30-day replay at 400k: 178 of 1,153 leads and 18 of 157 dossiers dropped; no run left with fewer than 2 leads. |
+| Liquidity screen before research; volume limit 500k → 400k | this release | Was item 4. One daily whole-market table, 8 leads requested, best 5 tradeable kept. 30-day replay at 400k: 177 of 1,153 leads and 19 of 157 dossiers dropped; no run left with fewer than 2 leads. |
 | Weekly gate-pattern check (Fri 17:45 ET) | `9dea57e` | Silent unless a gate pattern recurs: share ≥40%, repeat symbol, per-stock counterfactual vs untraded baseline. |
 
 ## Open — ranked by expected impact

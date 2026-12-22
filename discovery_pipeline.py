@@ -27,7 +27,7 @@ def _screen(candidates,table,table_reason,cfg,audit):
     screen={'status':'unavailable','reason':table_reason}
     if table:
         try:kept,screen=liquidity_screen.apply(candidates,table,cfg)
-        except (KeyError,TypeError,ValueError):screen={'status':'unavailable','reason':'screen_error'}
+        except Exception:screen={'status':'unavailable','reason':'screen_error'}
         else:
             if candidates and not kept:audit['reason']='no_discovered_candidate'
             candidates=kept

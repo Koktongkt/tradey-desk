@@ -134,14 +134,17 @@ compare actual tool-call counts, sourceable candidates and stage latency after r
 `liquidity_screen.py` drops leads the autotrader would refuse anyway, before any
 research is spent on them. One Massive grouped-daily request per session (refreshed
 after the close, with a catch-up at the premarket run) maintains
-`private/liquidity_screen/table.json`: average volume over the same 60-calendar-day
-range as the autotrader's lookup, plus the last close, for every US ticker.
+`private/liquidity_screen/table.json`: average volume and last close for every US
+ticker. The autotrader's lookup returns a slightly varying number of days (about 39-44),
+so the table keeps the highest average across those windows: a lead is dropped only
+when it would fail on all of them.
 
 - While the table is current, discovery asks for eight leads instead of five and keeps
   the best five that pass. It uses the autotrader's own limits: `min_average_volume`
   (**400,000 shares/day**), `min_price_usd` and the whole-share price cap.
 - If the table is missing, damaged or not from the last completed session, discovery
-  behaves exactly as before. A possible recent split gets no volume verdict.
+  behaves exactly as before. Volume before a sharp one-day fall is scaled up as if it
+  were a forward split, so a genuine split is not mistaken for low volume.
 - Dropped leads and reasons are saved in each private discovery run file.
 - The autotrader's own fresh volume check is unchanged and remains the authority.
 - Turn it off with `"liquidity_screen_enabled": false`. Rebuild the table from scratch

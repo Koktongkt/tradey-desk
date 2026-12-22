@@ -2,11 +2,13 @@ import contextlib
 import datetime as dt
 import io
 import json
-import os
 from pathlib import Path
+import shutil
 import stat
 import subprocess
+import sys
 import tempfile
+import threading
 import time
 import unittest
 from unittest.mock import patch
@@ -48,7 +50,7 @@ class RefreshTests(unittest.TestCase):
 
     def test_average_is_the_mean_over_the_window(self):
         sessions=screen.expected_sessions(dt.date(2026,12,21))[:40]
-        by_day={d:market(ABC=[20.0,200_000 if i%2 else 600_000]) for i,d in enumerate(sessions)}
+        by_day={d:market(ABC=[20.0,600_000 if i%2 else 200_000]) for i,d in enumerate(sessions)}
         self.build(by_day=by_day)
         table,reason=screen.load_table(self.dir,now=MORNING)
         self.assertEqual(reason,'ready');self.assertEqual(table['rows']['ABC'],[400000.0,20.0]);self.assertEqual(table['session'],'2026-12-21')
@@ -62,6 +64,39 @@ class RefreshTests(unittest.TestCase):
     def test_table_built_from_fewer_sessions_is_rebuilt_once_files_are_complete(self):
         self.build();path=self.dir/'table.json';row=json.loads(path.read_text());path.write_text(json.dumps({**row,'sessions':36}))
         result,calls=self.build();self.assertEqual((calls,result['status']),([],'ready'));self.assertEqual(json.loads(path.read_text())['sessions'],41)
+
+    def test_average_is_the_best_case_over_every_window_the_provider_may_return(self):
+        # Massive treats limit=40 loosely (39-42+ bars seen live), so a lead is only
+        # dropped when no plausible window clears the limit.
+        sessions=screen.expected_sessions(dt.date(2026,12,21))  # 41, newest first
+        old_low={d:market(ABC=[20.0,100_000 if d==sessions[-1] else 405_000]) for d in sessions}
+        self.build(by_day=old_low);table,_=screen.load_table(self.dir,now=MORNING)
+        self.assertAlmostEqual(table['rows']['ABC'][0],405_000)
+        self.assertEqual(screen.apply([lead('ABC')],table,CFG)[1]['dropped'],[])
+
+    def test_older_heavy_volume_still_counts(self):
+        sessions=screen.expected_sessions(dt.date(2026,12,21))
+        self.build(by_day={d:market(ABC=[20.0,4_100_000 if d==sessions[-1] else 0]) for d in sessions})
+        self.assertAlmostEqual(screen.load_table(self.dir,now=MORNING)[0]['rows']['ABC'][0],100_000)
+
+    def test_corrupt_session_file_is_refetched(self):
+        for body in ('{bad','','[]','{"ABC":[1]}','{"ABC":[NaN,1]}'):
+            with self.subTest(body=body):
+                self.build();path=self.dir/'sessions'/'2026-12-10.json';path.write_text(body);(self.dir/'table.json').unlink()
+                self.build();result,calls=self.build()
+                self.assertEqual(result['status'],'ready');self.assertEqual(json.loads(path.read_text())['SPY'],[600.0,70_000_000])
+                self.assertEqual(json.loads((self.dir/'table.json').read_text())['sessions'],41)
+
+    def test_concurrent_writers_never_leave_a_damaged_file(self):
+        path=self.dir/'sessions'/'x.json';rows=market();errors=[]
+        def write():
+            try:
+                for _ in range(5):screen._write(path,rows)
+            except Exception as error:errors.append(error)
+        threads=[threading.Thread(target=write) for _ in range(4)]
+        for t in threads:t.start()
+        for t in threads:t.join()
+        self.assertEqual(errors,[]);self.assertEqual(len(json.loads(path.read_text())),len(rows));self.assertEqual([p.name for p in path.parent.iterdir()],['x.json'])
 
     def test_request_cap_and_newest_first(self):
         result,calls=self.build(max_requests=4)
@@ -80,11 +115,19 @@ class RefreshTests(unittest.TestCase):
         with self.assertRaises(OSError):screen.refresh(self.dir,now=MORNING,fetch=fetch,max_requests=60)
         self.assertEqual(len(list((self.dir/'sessions').glob('*.json'))),3)
 
-    def test_possible_forward_split_has_no_volume_verdict(self):
-        sessions=screen.expected_sessions(dt.date(2026,12,21))
-        by_day={d:market(SPL=[100.0,100_000] if i<30 else [50.0,200_000]) for i,d in enumerate(sorted(sessions))}
-        self.build(by_day=by_day);table,_=screen.load_table(self.dir,now=MORNING)
-        self.assertEqual(table['rows']['SPL'],[None,50.0])
+    def split_average(self,after,before_volume,after_volume):
+        sessions=sorted(screen.expected_sessions(dt.date(2026,12,21)))
+        shutil.rmtree(self.dir,ignore_errors=True)
+        self.build(by_day={d:market(SPL=[100.0,before_volume] if i<38 else [after,after_volume]) for i,d in enumerate(sessions)})
+        return screen.load_table(self.dir,now=MORNING)[0]['rows']['SPL'][0]
+
+    def test_forward_split_rescales_older_volume_like_the_adjusted_lookup(self):
+        for name,factor,after in (('2:1',2,50.0),('4:3',4/3,75.0),('5:4',5/4,80.0)):
+            with self.subTest(split=name):self.assertAlmostEqual(self.split_average(after,440_000/factor,440_000),440_000,places=3)
+        self.assertGreater(self.split_average(70.7,440_000/1.5,440_000),400_000)  # 3:2 with a 6% rise
+
+    def test_thin_stock_that_simply_crashed_is_still_low_volume(self):
+        self.assertLess(self.split_average(50.0,27_000,60_000),400_000)
 
     def test_completed_session_waits_for_the_close_and_honours_early_closes(self):
         f=screen.completed_session
@@ -104,18 +147,20 @@ class RefreshTests(unittest.TestCase):
                 path.write_text(body);self.assertEqual(screen.load_table(self.dir,now=MORNING),(None,'table_invalid'))
 
     def test_cli_failure_is_silent_and_successful(self):
-        out=io.StringIO()
-        with patch.object(screen,'refresh',side_effect=RuntimeError('secret detail')),contextlib.redirect_stdout(out),contextlib.redirect_stderr(io.StringIO()) as err:
-            self.assertEqual(screen.main(['refresh']),0)
-        self.assertEqual(out.getvalue().strip(),'liquidity_screen refresh unavailable');self.assertNotIn('secret',err.getvalue())
+        from research_budget import ResearchDeadlineExceeded  # a BaseException
+        for error in (RuntimeError('secret detail'),ResearchDeadlineExceeded('secret detail')):
+            out=io.StringIO()
+            with self.subTest(error=type(error).__name__),patch.object(screen,'refresh',side_effect=error),contextlib.redirect_stdout(out),contextlib.redirect_stderr(io.StringIO()) as err:
+                self.assertEqual(screen.main(['refresh']),0)
+            self.assertEqual(out.getvalue().strip(),'liquidity_screen refresh unavailable');self.assertNotIn('secret',err.getvalue())
 
 
 class ScreenTests(unittest.TestCase):
-    TABLE={'session':'2026-12-21','rows':{'EDGE':[400000.0,20.0],'THIN':[399999.0,20.0],'CENT':[9e6,0.99],'RICH':[9e6,1250.01],'ONE':[9e6,1250.0],'SPL':[None,50.0]}}
+    TABLE={'session':'2026-12-21','rows':{'EDGE':[400000.0,20.0],'THIN':[399999.0,20.0],'CENT':[9e6,0.99],'RICH':[9e6,1250.01],'ONE':[9e6,1250.0]}}
 
     def test_same_limits_as_the_autotrader(self):
-        kept,audit=screen.apply([lead(s) for s in ('THIN','EDGE','CENT','RICH','ONE','GONE','SPL')],self.TABLE,CFG)
-        self.assertEqual([c['symbol'] for c in kept],['EDGE','ONE','SPL'])
+        kept,audit=screen.apply([lead(s) for s in ('THIN','EDGE','CENT','RICH','ONE','GONE')],self.TABLE,CFG)
+        self.assertEqual([c['symbol'] for c in kept],['EDGE','ONE'])
         self.assertEqual({d['symbol']:d['reason'] for d in audit['dropped']},{'THIN':'low_volume','CENT':'price_below_minimum','RICH':'price_above_cap','GONE':'no_market_data'})
         self.assertEqual(audit['dropped'][0],{'symbol':'THIN','reason':'low_volume','average_volume':399999.0,'price':20.0})
 
@@ -180,10 +225,13 @@ class DiscoveryTests(unittest.TestCase):
         found,audit,prompt,_,load=self.discover(['THIN','A'],cfg={**CFG,'liquidity_screen_enabled':False},table=self.TABLE)
         self.assertEqual(found,['THIN','A']);self.assertIn('zero to five',prompt);self.assertNotIn('liquidity_screen',audit);load.assert_not_called()
 
-    def test_screen_fault_passes_leads_through(self):
-        with patch.object(screen,'apply',side_effect=ValueError('bad')):
-            found,audit,*_=self.discover(['THIN','A','B','C','D','E'],table=self.TABLE)
-        self.assertEqual(found,['THIN','A','B','C','D']);self.assertEqual(audit['liquidity_screen'],{'status':'unavailable','reason':'screen_error'})
+    def test_damaged_row_passes_every_lead_through_and_still_saves_the_run(self):
+        nan,inf=float('nan'),float('inf')
+        for row in ([nan,nan],[1e6,nan],[1e6,inf],[nan,10.0],[1e6,-1.0],[1e6,True],[1e6],[None,10.0],'xy',5,{}):
+            with self.subTest(row=row):
+                table={**self.TABLE,'rows':{**self.TABLE['rows'],'A':row}}
+                found,audit,_,saved,_=self.discover(['THIN','A','B','C','D','E'],table=table)
+                self.assertEqual(found,['THIN','A','B','C','D']);self.assertEqual(saved['audit']['liquidity_screen'],{'status':'unavailable','reason':'screen_error'})
 
 
 class WiringTests(unittest.TestCase):
@@ -208,6 +256,14 @@ class WiringTests(unittest.TestCase):
             with self.subTest(effect=str(effect)),patch.object(run_cycle,'DIAGNOSTICS_ENABLED',True),patch.object(run_cycle.subprocess,'run',side_effect=effect) as child,contextlib.redirect_stdout(out),contextlib.redirect_stderr(out):
                 self.assertIsNone(run_cycle.refresh_liquidity_table())
             self.assertEqual(out.getvalue(),'');self.assertEqual(Path(child.call_args.args[0][1]).name,'liquidity_screen.py')
+
+    def test_real_failing_child_leaves_no_output(self):
+        import run_cycle
+        with tempfile.TemporaryDirectory() as d:
+            (Path(d)/'liquidity_screen.py').write_text("print('SYSTEM_FAILURE x');raise SystemExit(3)")
+            probe=f"import sys;sys.path.insert(0,{str(Path(run_cycle.__file__).parent)!r})\nfrom pathlib import Path\nimport run_cycle as r\nr.ROOT=Path({d!r});r.DIAGNOSTICS_ENABLED=True\nr.refresh_liquidity_table()"
+            done=subprocess.run([sys.executable,'-B','-c',probe],capture_output=True,text=True,timeout=60)
+        self.assertEqual((done.returncode,done.stdout,done.stderr),(0,'',''))
 
     def test_refresh_never_starts_outside_a_real_scheduled_process(self):
         import run_cycle

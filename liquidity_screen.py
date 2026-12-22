@@ -12,17 +12,20 @@ import math
 import os
 from pathlib import Path
 import sys
+import tempfile
 import time
 from zoneinfo import ZoneInfo
 
 import market_calendar
 import position_caps
+from research_budget import ResearchDeadlineExceeded, active_deadline
 
 NY=ZoneInfo('America/New_York')
 WINDOW_DAYS=60       # Calendar range of market_data.consolidated_daily_bars.
+FEWEST_BARS=39       # That request's limit=40 is loose: 39-42+ bars come back.
 MIN_SESSIONS=35      # Tolerate a few unpublished sessions, never a thin average.
 MIN_SYMBOLS=5000     # A real US session lists well over this many tickers.
-SPLIT_RATIO=0.7      # A larger one-day fall may be a split that rescales volume.
+SPLIT_RATIO=0.85     # A larger one-day fall may be a split (5:4 up) that rescales volume.
 ASK,KEEP=8,5         # Leads requested while screening; leads researched.
 SETTLE=dt.timedelta(minutes=15)
 VERSION=1
@@ -47,20 +50,46 @@ def expected_sessions(latest:dt.date)->list[dt.date]:
 
 def _write(path:Path,value)->None:
     path.parent.mkdir(mode=0o700,parents=True,exist_ok=True)
-    temporary=path.with_suffix('.tmp')
-    fd=os.open(temporary,os.O_WRONLY|os.O_CREAT|os.O_TRUNC|os.O_NOFOLLOW,0o600)
-    with os.fdopen(fd,'w') as handle:json.dump(value,handle,separators=(',',':'),allow_nan=False)
-    os.replace(temporary,path)
+    fd,temporary=tempfile.mkstemp(dir=path.parent,suffix='.tmp')  # 0600, unique per writer
+    try:
+        with os.fdopen(fd,'w') as handle:json.dump(value,handle,separators=(',',':'),allow_nan=False)
+        os.replace(temporary,path)
+    except BaseException:
+        os.unlink(temporary);raise
 
 
-def _build(sessions:list[tuple[dt.date,dict]])->dict:
-    """Average volume and last close per ticker; sessions are oldest first."""
-    total={};count={};last={};split=set()
-    for _,rows in sessions:
+def _finite(value)->bool:
+    return isinstance(value,(int,float)) and not isinstance(value,bool) and math.isfinite(value)
+
+
+def _read_session(path:Path)->dict|None:
+    """A saved session, or None (and removed, so it is fetched again) if damaged."""
+    try:
+        rows=json.loads(path.read_text())
+        if len(rows)>=MIN_SYMBOLS and all(_finite(c) and c>0 and _finite(v) and v>=0 for c,v in rows.values()):return rows
+    except FileNotFoundError:return None
+    except (ValueError,TypeError,AttributeError):pass
+    path.unlink(missing_ok=True);return None
+
+
+def _build(newest_first:list[dict])->dict:
+    """Best-case average volume and last close per ticker.
+
+    The autotrader may average any of the newest 39+ sessions, so the largest of
+    those averages is kept: a lead is dropped only if every such window fails.
+    Volume before a sharp fall is scaled up as if the fall were a forward split,
+    because saved sessions keep their pre-split share counts.
+    """
+    total={};count={};last={};later={};scale={};best={}
+    for index,rows in enumerate(newest_first,1):
         for symbol,(close,volume) in rows.items():
-            if symbol in last and close<=last[symbol]*SPLIT_RATIO:split.add(symbol)
-            total[symbol]=total.get(symbol,0.0)+volume;count[symbol]=count.get(symbol,0)+1;last[symbol]=close
-    return {s:[None if s in split else total[s]/count[s],last[s]] for s in total}
+            if symbol not in later:last[symbol]=close;scale[symbol]=1.0
+            elif later[symbol]<=close*SPLIT_RATIO:scale[symbol]*=close/later[symbol]
+            later[symbol]=close
+            total[symbol]=total.get(symbol,0.0)+volume*scale[symbol];count[symbol]=count.get(symbol,0)+1
+        if index>=min(FEWEST_BARS,len(newest_first)):
+            for symbol in total:best[symbol]=max(best.get(symbol,0.0),total[symbol]/count[symbol])
+    return {symbol:[best[symbol],last[symbol]] for symbol in best}
 
 
 def refresh(directory:Path,*,now:dt.datetime,fetch,max_requests:int=4,pause:float=0.0)->dict:
@@ -76,14 +105,15 @@ def refresh(directory:Path,*,now:dt.datetime,fetch,max_requests:int=4,pause:floa
         if index and pause:time.sleep(pause)
         rows=fetch(day)
         if rows and len(rows)>=MIN_SYMBOLS:_write(paths[day],rows);fetched+=1
-    have=[day for day in window if paths[day].exists()]
+    saved={day:rows for day in window if (rows:=_read_session(paths[day])) is not None}
+    have=list(saved)
     result={'status':'incomplete','session':latest.isoformat(),'fetched':fetched,'sessions':len(have)}
     if latest not in have or len(have)<MIN_SESSIONS:return result
-    rows=_build([(day,json.loads(paths[day].read_text())) for day in reversed(have)])
+    rows=_build([saved[day] for day in have])
     _write(directory/'table.json',{'version':VERSION,'session':latest.isoformat(),'sessions':len(have),'rows':rows})
     keep=set(paths.values())
     for path in store.glob('*.json'):
-        if path not in keep:path.unlink()
+        if path not in keep:path.unlink(missing_ok=True)
     return {**result,'status':'ready'}
 
 
@@ -100,9 +130,10 @@ def load_table(directory:Path,*,now:dt.datetime)->tuple[dict|None,str]:
 def _reason(row,cfg:dict)->str|None:
     if row is None:return 'no_market_data'
     average,price=row
+    if not (_finite(price) and price>0 and _finite(average) and average>=0):raise ValueError('damaged table row')
     if price<cfg['min_price_usd']:return 'price_below_minimum'
     if price>position_caps.max_share_price(cfg):return 'price_above_cap'
-    if average is not None and average<cfg['min_average_volume']:return 'low_volume'
+    if average<cfg['min_average_volume']:return 'low_volume'
     return None
 
 
@@ -123,14 +154,13 @@ def main(argv:list[str]|None=None)->int:
     backfill='--backfill' in args
     try:
         import market_data
-        from research_budget import active_deadline
         directory=Path(__file__).resolve().parent/'private'/'liquidity_screen'
         # Massive allows about five requests a minute; backfill paces itself.
         with active_deadline(time.monotonic()+(1800 if backfill else 90)):
             result=refresh(directory,now=dt.datetime.now(dt.timezone.utc),fetch=market_data.grouped_daily_closes,
                 max_requests=WINDOW_DAYS if backfill else 4,pause=13.0 if backfill else 0.0)
         print(f"liquidity_screen refresh {result['status']} session={result['session']} fetched={result['fetched']}")
-    except Exception as error:
+    except (Exception,ResearchDeadlineExceeded) as error:  # the deadline is a BaseException
         print('liquidity_screen refresh unavailable')
         print(type(error).__name__,file=sys.stderr)
     return 0
