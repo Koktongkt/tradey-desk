@@ -80,7 +80,7 @@ _G = None  # gate/transient descriptions carry no "next step"
 DESCRIPTIONS: dict[str, tuple[str, str | None]] = {
     # --- gate working --------------------------------------------------------
     "spread_too_wide": ("The quoted bid/ask spread was wider than the configured limit.", _G),
-    "unknown_spread": ("No usable bid/ask quote to measure the spread.", _G),
+    "unknown_spread": ("No usable market price or spread for this stock.", _G),
     "liquidity_failed": ("Average daily volume is below the minimum liquidity limit.", _G),
     "stale_quote": ("The latest quote was too old to price an order safely.", _G),
     "price_moved_since_delayed_quote": ("The live price has moved too far from the 15-minute-old market quote.", _G),

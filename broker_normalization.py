@@ -109,8 +109,8 @@ def delayed_quote_request(symbol: str) -> dict[str, Any]:
 
 
 def _price(value: Any) -> float | None:
-    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or value <= 0:
-        return None
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not 0 < value < 1_000_000:
+        return None  # also rejects NaN and infinity
     return float(value)
 
 
@@ -122,13 +122,21 @@ def _moment(value: Any) -> datetime | None:
     return parsed if parsed.tzinfo else None
 
 
+def _exact_quote(payload: Any, symbol: str) -> dict[str, Any]:
+    """This symbol's quote only; ``symbol_mapping`` may fall back to another one."""
+    if isinstance(payload, dict) and isinstance(payload.get("quotes"), dict):
+        payload = payload["quotes"]
+    found = payload.get(symbol) if isinstance(payload, dict) else None
+    return found if isinstance(found, dict) else {}
+
+
 def entry_quote(trades: Any, delayed: Any, symbol: str, now: datetime) -> dict[str, Any]:
     """Estimated live bid/ask for a new entry, or no prices plus an ``unavailable`` reason.
 
     ``timestamp`` is the live trade's time. ``delayed_move_bps`` is how far that
     trade is from the delayed midpoint, for the caller's cross-check.
     """
-    rows, late = symbol_bars(trades, symbol), symbol_mapping(delayed, symbol)
+    rows, late = symbol_bars(trades, symbol), _exact_quote(delayed, symbol)
     trade = rows[0] if rows else {}
     last, traded_at = _price(trade.get("p")), _moment(trade.get("t"))
     bid, ask, quoted_at = _price(late.get("bp")), _price(late.get("ap")), _moment(late.get("t"))
@@ -140,8 +148,9 @@ def entry_quote(trades: Any, delayed: Any, symbol: str, now: datetime) -> dict[s
     opened = datetime.combine(local.date(), SESSION_OPEN, local.tzinfo)
     if quoted_at is not None and quoted_at < opened and now - opened < timedelta(minutes=16):
         return {**quote, "unavailable": "delayed_quote_before_open"}
-    if (last is None or traded_at is None or bid is None or ask is None or ask < bid
-            or quoted_at is None or quoted_at < opened or now - quoted_at > DELAYED_QUOTE_MAX_AGE):
+    latest = now + timedelta(seconds=5)  # clock tolerance; anything later is bad data
+    if (last is None or traded_at is None or traded_at > latest or bid is None or ask is None or ask < bid
+            or quoted_at is None or not opened <= quoted_at <= latest or now - quoted_at > DELAYED_QUOTE_MAX_AGE):
         return {**quote, "unavailable": "unknown_spread"}
     half = (Decimal(str(ask)) - Decimal(str(bid))) / 2
     cents = lambda value: float(value.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))

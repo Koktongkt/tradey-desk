@@ -427,7 +427,7 @@ class PendingObservationContinuationTests(unittest.TestCase):
         # A filled parent no longer blocks, so a real spread rejection keeps this
         # test tool-free while exercising the unchanged pre-review validator.
         if status == "filled":
-            self.snapshot["quote"]["bid"] = 80
+            self.snapshot["quote"]["delayed_bid"] = 80
 
     def bridge(self, operation, payload=None):
         self.calls.append((operation, payload))

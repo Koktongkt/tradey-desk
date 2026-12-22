@@ -229,6 +229,16 @@ def runtime_blockers(cfg: dict[str, Any], ignore_disabled: bool = False) -> list
     return errors
 
 
+def _unavailable_quote_details(snapshot: dict[str, Any]) -> dict[str, Any]:
+    quote = snapshot.get("quote") or {}
+    return {"quote_feed": snapshot.get("quote_feed"),
+            **{key: quote.get(key) for key in ("last_trade", "timestamp", "delayed_bid", "delayed_ask", "delayed_timestamp")}}
+
+
+def _bounded_bps(value: Any) -> bool:
+    return not isinstance(value, bool) and isinstance(value, (int, float)) and math.isfinite(value) and value >= 0
+
+
 def _spread_bps(quote: dict[str, Any]) -> float | None:
     bid, ask = quote.get("bid"), quote.get("ask")
     numeric = all(
@@ -337,7 +347,7 @@ def build_canonical_proposal(candidate:dict[str,Any],snapshot:dict[str,Any],cfg:
     quote=snapshot.get("quote") or {}
     ask=quote.get("ask")
     if quote.get("unavailable"):
-        if details is not None:details[quote["unavailable"]]={"quote_feed":snapshot.get("quote_feed")}
+        if details is not None:details[quote["unavailable"]]=_unavailable_quote_details(snapshot)
         return None,[quote["unavailable"]]
     if not _valid_price(ask):return None,["invalid_stop_or_target"]
     entry=Decimal(str(ask)).quantize(Decimal("0.01"))
@@ -570,23 +580,29 @@ def validate_order_with_details(
     if snap.get("quote_feed") not in cfg.get("allowed_quote_feeds", []):
         e.append("quote_feed_unavailable")
         d["quote_feed_unavailable"] = {"quote_feed": snap.get("quote_feed"), "allowed_quote_feeds": cfg.get("allowed_quote_feeds", [])}
+    elif quote_obj.get("unavailable"):
+        e.append(quote_obj["unavailable"])
+        d[quote_obj["unavailable"]] = _unavailable_quote_details(snap)
     else:
-        spread = _spread_bps(quote_obj)
+        entry_feed = snap.get("quote_feed") == ENTRY_QUOTE_FEED
+        # The spread limit applies to the consolidated quote, not the estimate built from it.
+        spread_quote = {"bid": quote_obj.get("delayed_bid"), "ask": quote_obj.get("delayed_ask")} if entry_feed else quote_obj
+        spread = _spread_bps(spread_quote)
         if spread is None:
             e.append("unknown_spread")
-            d["unknown_spread"] = {"quote_feed": snap.get("quote_feed"), "bid": quote_obj.get("bid"), "ask": quote_obj.get("ask")}
+            d["unknown_spread"] = {"quote_feed": snap.get("quote_feed"), "bid": spread_quote.get("bid"), "ask": spread_quote.get("ask")}
         elif spread > cfg["max_spread_bps"]:
             e.append("spread_too_wide")
             d["spread_too_wide"] = {
-                "bid": quote_obj.get("bid"), "ask": quote_obj.get("ask"),
-                "midpoint": (quote_obj["bid"] + quote_obj["ask"]) / 2,
+                "bid": spread_quote["bid"], "ask": spread_quote["ask"],
+                "midpoint": (spread_quote["bid"] + spread_quote["ask"]) / 2,
                 "spread_bps": round(spread, 4), "quote_feed": snap.get("quote_feed"),
                 "max_spread_bps": cfg["max_spread_bps"],
             }
-        if snap.get("quote_feed") == ENTRY_QUOTE_FEED:
+        if entry_feed:
             # The spread is 15 minutes old: trust it only while the price is close to it.
-            move, limit_move = quote_obj.get("delayed_move_bps"), cfg.get("max_delayed_quote_move_bps", 0)
-            if isinstance(move, bool) or not isinstance(move, (int, float)) or not move <= limit_move:
+            move, limit_move = quote_obj.get("delayed_move_bps"), cfg.get("max_delayed_quote_move_bps")
+            if not (_bounded_bps(move) and _bounded_bps(limit_move) and move <= limit_move):
                 e.append("price_moved_since_delayed_quote")
                 d["price_moved_since_delayed_quote"] = {"delayed_move_bps": move, "max_delayed_quote_move_bps": limit_move}
         reference=quote_obj.get("ask") if action=="BUY" else quote_obj.get("bid")
@@ -600,14 +616,15 @@ def validate_order_with_details(
                     "deviation_bps": float(round(deviation, 4)),
                     "max_limit_deviation_bps": cfg["max_limit_deviation_bps"],
                 }
-    quote_ts=quote_obj.get("timestamp")
-    try:
-        quote_age=(dt.datetime.now(dt.timezone.utc)-dt.datetime.fromisoformat(str(quote_ts).replace("Z","+00:00"))).total_seconds()
-        if quote_age > cfg.get("max_quote_age_seconds",120):
-            e.append("stale_quote")
-            d["stale_quote"] = {"quote_age_seconds": round(quote_age, 2), "max_quote_age_seconds": cfg.get("max_quote_age_seconds", 120)}
-    except Exception:
-        e.append("quote_timestamp_unknown")
+    if not quote_obj.get("unavailable"):
+        quote_ts=quote_obj.get("timestamp")
+        try:
+            quote_age=(dt.datetime.now(dt.timezone.utc)-dt.datetime.fromisoformat(str(quote_ts).replace("Z","+00:00"))).total_seconds()
+            if quote_age > cfg.get("max_quote_age_seconds",120):
+                e.append("stale_quote")
+                d["stale_quote"] = {"quote_age_seconds": round(quote_age, 2), "max_quote_age_seconds": cfg.get("max_quote_age_seconds", 120)}
+        except Exception:
+            e.append("quote_timestamp_unknown")
     earnings_status=snap.get("earnings_status")
     earnings=snap.get("earnings_sessions_away")
     if earnings_status=="reported":
@@ -1488,7 +1505,19 @@ def pre_review_validation(proposal, snapshot, cfg, daily, exposure, preexisting_
                                   pending_proof=pending_proof) + errors, details
 
 def post_review_validation(plan, snapshot, cfg, daily, exposure, preexisting_symbols, scope_errors, *, pending_proof=None):
-    """Check the approved plan and retain managed-scope blockers first."""
+    """Check the approved plan on the pre-review snapshot.
+
+    Its trade age passed before review and grows while reviewers work, so age is
+    not judged again here; ``broker_review_validation`` enforces it on a fresh
+    snapshot before any order intent is written.
+    """
+    errors, details = _reviewed_plan_validation(
+        plan, snapshot, cfg, daily, exposure, preexisting_symbols, scope_errors, pending_proof=pending_proof)
+    details.pop("stale_quote", None)
+    return [error for error in errors if error != "stale_quote"], details
+
+def _reviewed_plan_validation(plan, snapshot, cfg, daily, exposure, preexisting_symbols, scope_errors, *, pending_proof=None):
+    """Every deterministic gate, managed-scope blockers first."""
     errors, details = validate_order_with_details(
         plan, snapshot, cfg, daily, exposure, preexisting_symbols,
         pending_proof=pending_proof,
@@ -1499,7 +1528,7 @@ def post_review_validation(plan, snapshot, cfg, daily, exposure, preexisting_sym
 
 def broker_review_validation(plan, fresh, cfg, daily, fresh_exposure, preexisting_symbols, fresh_scope_errors, *, pending_proof=None):
     """Check the same reviewed plan against fresh broker truth before intent."""
-    return post_review_validation(
+    return _reviewed_plan_validation(
         plan, fresh, cfg, daily, fresh_exposure, preexisting_symbols, fresh_scope_errors,
         pending_proof=pending_proof,
     )

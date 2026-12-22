@@ -8,6 +8,7 @@ import alert_policy
 import autotrader
 import broker_mcp_bridge
 import candidate_retry
+import gate_patterns
 import run_cycle
 from broker_normalization import ENTRY_QUOTE_FEED, delayed_quote_request, entry_quote, latest_trade_request
 
@@ -54,11 +55,19 @@ class EntryQuoteTests(unittest.TestCase):
                  (trades(at="bad"), None), (trades(at=None), None), (trades(at="2026-12-21T16:59:30"), None), (trades(symbol="OTHER"), None),
                  (None, {}), (None, delayed(0, 100)), (None, delayed(100.2, 100.1)), (None, delayed(nan, 100)), (None, delayed(99, inf)),
                  (None, delayed(at="bad")), (None, delayed(at="2026-12-21T16:10:00Z")), (None, delayed(at="2026-12-18T20:59:00Z")),
-                 (trades(1.0), delayed(0.01, 5.0))]
+                 (trades(1.0), delayed(0.01, 5.0)),
+                 # Another symbol's quote, in every shape the bridge could hand over.
+                 (None, delayed(symbol="MSFT")), (None, {"symbol": "MSFT", "bp": 99.9, "ap": 100.1, "t": "2026-12-21T16:44:59Z"}),
+                 (None, {"bp": 99.9, "ap": 100.1, "t": "2026-12-21T16:44:59Z"}), (None, {"quotes": delayed(symbol="MSFT")}), (None, []),
+                 (trades(at="2026-12-21T17:00:30Z"), None), (None, delayed(at="2026-12-21T17:00:30Z")),
+                 (trades(1e30), delayed(1e30, 1e30)), (trades(10**400), None), (None, delayed(99, 10**400))]
         for t, d in cases:
             with self.subTest(trade=t, delayed=d):
-                q = self.quote(t, d)
+                q = entry_quote(trades() if t is None else t, d if d is not None else delayed(), "AMGN", NOW)
                 self.assertEqual((q["bid"], q["ask"], q["unavailable"]), (None, None, "unknown_spread"))
+
+    def test_wrapped_quote_payload_is_accepted(self):
+        self.assertEqual(self.quote(d={"quotes": delayed()})["ask"], 100.1)
 
     def test_requests_name_the_feeds_that_were_tested(self):
         self.assertEqual(delayed_quote_request("AMGN"), {"symbol": "AMGN", "feed": "delayed_sip"})
@@ -89,6 +98,32 @@ class GateTests(unittest.TestCase):
         self.assertIn("spread_too_wide", errors)
         self.assertEqual(details["spread_too_wide"]["quote_feed"], ENTRY_QUOTE_FEED)
 
+    def test_spread_limit_uses_the_consolidated_quote_itself(self):
+        # 608 bps consolidated; re-centred on a trade 1.4% higher it would look like 599.
+        errors, details = self.gate(self.fresh(price=101.4, bid=96.96, ask=103.04), limit=104.44)
+        self.assertIn("spread_too_wide", errors)
+        self.assertEqual((details["spread_too_wide"]["bid"], details["spread_too_wide"]["ask"], details["spread_too_wide"]["spread_bps"]), (96.96, 103.04, 608.0))
+
+    def test_unavailable_quote_reports_only_its_real_reason_with_inputs(self):
+        for reason in ("delayed_quote_before_open", "unknown_spread"):
+            quote = {"bid": None, "ask": None, "timestamp": None, "last_trade": None, "delayed_bid": 99.0, "delayed_ask": 98.0, "delayed_timestamp": "x", "unavailable": reason}
+            errors, details = self.gate(quote)
+            self.assertEqual(self.QUOTE_REASONS & set(errors) | {reason}, {reason})
+            self.assertIn(reason, errors)
+            self.assertEqual(details[reason], {"quote_feed": ENTRY_QUOTE_FEED, "last_trade": None, "timestamp": None, "delayed_bid": 99.0, "delayed_ask": 98.0, "delayed_timestamp": "x"})
+
+    def test_trade_age_is_enforced_before_review_and_before_the_order_but_not_between(self):
+        # The old snapshot ages while reviewers work; the fresh snapshot decides.
+        quote = {**self.fresh(), "timestamp": (dt.datetime.now(UTC) - dt.timedelta(seconds=130)).isoformat()}
+        plan = {"action": "BUY", "symbol": "AMGN", "limit_price": 100.1, "quantity": 1, "order_type": "limit"}
+        snap = {"quote": quote, "quote_feed": ENTRY_QUOTE_FEED}
+        self.assertIn("stale_quote", autotrader.pre_review_validation(plan, snap, CFG, 0, 0.0, set())[0])
+        self.assertIn("stale_quote", autotrader.broker_review_validation(plan, snap, CFG, 0, 0.0, set(), [])[0])
+        errors, details = autotrader.post_review_validation(plan, snap, CFG, 0, 0.0, set(), [])
+        self.assertNotIn("stale_quote", errors)
+        self.assertNotIn("stale_quote", details)
+        self.assertIn("incomplete_trade_plan", errors)
+
     def test_price_that_moved_more_than_the_limit_is_blocked(self):
         errors, details = self.gate(self.fresh(price=98.4), limit=98.5)
         self.assertIn("price_moved_since_delayed_quote", errors)
@@ -99,8 +134,10 @@ class GateTests(unittest.TestCase):
         for bad in (None, float("nan"), "5", True):
             with self.subTest(bad=bad):
                 self.assertIn("price_moved_since_delayed_quote", self.gate({**self.fresh(), "delayed_move_bps": bad})[0])
-        cfg = {k: v for k, v in CFG.items() if k != "max_delayed_quote_move_bps"}
-        self.assertIn("price_moved_since_delayed_quote", self.gate(self.fresh(price=100.5), limit=100.6, cfg=cfg)[0])
+        base = {k: v for k, v in CFG.items() if k != "max_delayed_quote_move_bps"}
+        for cfg in (base, *({**base, "max_delayed_quote_move_bps": bad} for bad in (None, "150", True, -1, float("inf"), float("nan")))):
+            with self.subTest(limit=cfg.get("max_delayed_quote_move_bps", "missing")):  # even with no move at all
+                self.assertIn("price_moved_since_delayed_quote", self.gate(self.fresh(), cfg=cfg)[0])
 
     def test_old_trade_is_stale(self):
         quote = {**self.fresh(), "timestamp": (dt.datetime.now(UTC) - dt.timedelta(seconds=130)).isoformat()}
@@ -113,10 +150,12 @@ class GateTests(unittest.TestCase):
 
     def test_sizing_reports_why_there_is_no_price(self):
         for reason in ("delayed_quote_before_open", "unknown_spread"):
+            details = {}
             with patch.object(autotrader, "classify_horizon", return_value=({"assigned_rubric": "swing_6_30"}, [])):
-                proposal, errors = autotrader.build_canonical_proposal({"symbol": "AMGN"}, {"quote": {"bid": None, "ask": None, "unavailable": reason}}, CFG, 0.0)
+                proposal, errors = autotrader.build_canonical_proposal({"symbol": "AMGN"}, {"quote": {"bid": None, "ask": None, "unavailable": reason}}, CFG, 0.0, details=details)
             self.assertIsNone(proposal)
             self.assertEqual(errors, [reason])
+            self.assertIn("delayed_timestamp", details[reason])
 
     def test_new_reasons_are_known_everywhere(self):
         for reason in ("price_moved_since_delayed_quote", "delayed_quote_before_open"):
@@ -125,6 +164,7 @@ class GateTests(unittest.TestCase):
                 self.assertIn(reason, alert_policy.GATE_TOKENS)
                 self.assertIn(reason, alert_policy.DESCRIPTIONS)
                 self.assertIn(reason, candidate_retry.RETRYABLE_EXECUTION_REASONS)
+        self.assertEqual(gate_patterns.PRIMARY_MEASURE["price_moved_since_delayed_quote"][0], "delayed_move_bps")
 
 
 class BridgeTests(unittest.IsolatedAsyncioTestCase):

@@ -6,7 +6,7 @@
     "positions": [],
     "open_orders": [],
     "asset": {"symbol": "AAPL", "tradable": true, "class": "us_equity", "exchange": "NASDAQ", "name": "Apple Inc.", "fractionable": false},
-    "quote": {"bid": 99.95, "ask": 100.05, "timestamp": "2026-08-29T13:38:44Z", "delayed_move_bps": 0.0},
+    "quote": {"bid": 99.95, "ask": 100.05, "timestamp": "2026-08-29T13:38:44Z", "delayed_move_bps": 0.0, "delayed_bid": 99.95, "delayed_ask": 100.05},
     "quote_feed": "alpaca_iex_trade_delayed_sip_spread",
     "average_volume": 10000000,
     "volume_feed": "massive_consolidated",

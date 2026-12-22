@@ -54,6 +54,7 @@ PRIMARY_MEASURE = {
     "spread_too_wide": ("spread_bps", "{:,.0f} bps"),
     "liquidity_failed": ("average_volume", "{:,.0f} shares/day"),
     "stale_quote": ("quote_age_seconds", "{:,.0f}s"),
+    "price_moved_since_delayed_quote": ("delayed_move_bps", "{:,.0f} bps"),
     "limit_price_too_far_from_quote": ("deviation_bps", "{:,.0f} bps"),
     "near_term_earnings": ("earnings_sessions_away", "{:,.0f} sessions"),
 }
