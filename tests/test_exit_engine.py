@@ -279,6 +279,30 @@ class ExitEngineTests(unittest.TestCase):
         self.assertEqual((saved['bid'], saved['last_trade'], saved['delayed_timestamp']), (None, None, None))
         self.assertLessEqual(len(saved['timestamp']), 40)
 
+    def test_one_corrupt_quote_never_stops_the_other_exits(self):
+        huge = 10 ** 400
+        for key in ('timestamp', 'delayed_timestamp', 'last_trade', 'delayed_move_bps', 'bid', 'delayed_bid', 'delayed_ask'):
+            with self.subTest(key=key):
+                self.setUp()
+                self.quotes['GEO'][key] = huge
+                self.assertIn('EXIT_SUBMITTED time_stop TXT 6 @ 85.01', self.run_stage())
+                if key in ('timestamp', 'bid', 'delayed_bid', 'delayed_ask'):
+                    self.assertIsNone(self.deferred()['quote'][key])
+
+    def test_no_reprice_once_the_session_has_closed(self):
+        # The last slot starts at 15:58; a slow or retried snapshot can return after 16:00.
+        for read, sells in ((90, True), (114, True), (115, False), (170, False)):
+            with self.subTest(read=read):
+                self.setUp()
+                self.now = at('2026-12-16', '15:58')  # 15:58:05, so 115 s later is 16:00:00
+                self.captured_at = self.after(read)
+                for quote in self.quotes.values():
+                    quote['timestamp'] = self.after(read - 60)
+                self.assertEqual('EXIT_SUBMITTED time_stop GEO 15 @ 31.46' in self.run_stage(), sells)
+                if not sells:
+                    self.assertEqual(self.bridge.ops('reprice_exit'), [])
+                    self.assertEqual((self.deferred()['reason'], self.deferred()['quote']['problem']), ('exit_quote_unusable', 'session_closed'))
+
     def test_stop_zone_defers_and_is_not_stuck(self):
         self.quotes['GEO'].update(bid=29.9, ask=30.0)
         lines = self.run_stage()

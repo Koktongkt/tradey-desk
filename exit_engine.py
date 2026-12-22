@@ -190,10 +190,14 @@ def _plain(value: Any) -> Any:
         return value[:40]
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         return None
-    return value if math.isfinite(value) else None
+    try:
+        return value if math.isfinite(value) else None
+    except OverflowError:  # an integer too large for a float
+        return None
 
 
-def _sell_quote(quote: Any, feed: Any, read_at: dt.datetime | None, cfg: dict[str, Any]) -> tuple[Decimal | None, dict[str, Any]]:
+def _sell_quote(quote: Any, feed: Any, read_at: dt.datetime | None, closes_at: dt.datetime,
+                cfg: dict[str, Any]) -> tuple[Decimal | None, dict[str, Any]]:
     """The live bid to sell at (None if unusable) and the quote record to log.
 
     Age counts from when the quote was read, not from the cycle's start: the
@@ -210,12 +214,14 @@ def _sell_quote(quote: Any, feed: Any, read_at: dt.datetime | None, cfg: dict[st
         problem = "quote_feed_unavailable"
     elif quote.get("unavailable"):
         problem = str(quote["unavailable"])[:40]
-    elif bid is None or low is None or high is None or bid <= 0 or low <= 0 or high < low:
+    elif bid is None or low is None or high is None or not 0 < bid < 1_000_000 or not 0 < low <= high < 1_000_000:
         problem = "unknown_spread"
     elif age is None or not -5 <= age <= cfg["max_quote_age_seconds"]:
         problem = "stale_quote"
     elif (high - low) / ((high + low) / 2) * 10000 > Decimal(str(cfg["max_spread_bps"])):
         problem = "spread_too_wide"
+    elif read_at >= closes_at:
+        problem = "session_closed"  # a slow broker reply must not leave a new limit resting overnight
     else:
         problem = None
     record = {"problem": problem, "age_seconds": None if age is None else round(age, 1),
@@ -282,6 +288,7 @@ def _run(root, cfg, policy, bridge, now, earnings) -> list[str]:
     cycle = exit_policy.exit_cycle(now, sessions)
     if cycle is None:
         return []
+    closes_at = next(s[2] for s in sessions if s[0] == today.isoformat())  # present: exit_cycle found it
     later = [dt.date.fromisoformat(s[0]) for s in sessions if dt.date.fromisoformat(s[0]) > today]
     next_session = later[0] if later else None
     positions = {str(p.get("symbol")): p for p in snapshot.get("positions") or [] if isinstance(p, dict)}
@@ -321,7 +328,7 @@ def _run(root, cfg, policy, bridge, now, earnings) -> list[str]:
                       and r.get("status") in {"deferred", "prepared", "submitted", "failed"}]
         defer_reason = None
         read_at = captured_at and captured_at + dt.timedelta(seconds=time.monotonic() - returned)
-        bid, record = _sell_quote((snapshot.get("quotes") or {}).get(symbol), snapshot.get("quote_feed"), read_at, cfg)
+        bid, record = _sell_quote((snapshot.get("quotes") or {}).get(symbol), snapshot.get("quote_feed"), read_at, closes_at, cfg)
 
         def defer(reason):
             _append(root, _row(ref, symbol, trigger, cycle, "deferred", now, reason=reason, quote=record))
