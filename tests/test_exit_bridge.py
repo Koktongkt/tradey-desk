@@ -1,7 +1,9 @@
 import asyncio
 import sys
 import unittest
+from datetime import datetime, timezone
 from pathlib import Path
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import broker_mcp_bridge as bridge  # noqa: E402
@@ -126,14 +128,51 @@ class NoFallbackTests(unittest.TestCase):
         self.assertEqual(a.calls, [])
 
 
+PRICES = {"GEO": 31.5, "TXT": 85.0}
+
+
+class _Clock(datetime):
+    """Each read of the clock is a second later, starting 2026-12-16 15:38:02 ET."""
+    ticks = 0
+
+    @classmethod
+    def now(cls, tz=None):
+        cls.ticks += 1
+        return datetime(2026, 12, 16, 20, 38, 1 + cls.ticks % 50, tzinfo=timezone.utc)
+
+
 class ExitSnapshotTests(unittest.TestCase):
+    def setUp(self):
+        _Clock.ticks = 0
+
+    def handlers(self, **changes):
+        return {"get_all_positions": [{"symbol": "GEO", "qty": "15"}], "get_orders": [OLD],
+                "get_stock_trades": lambda v: {"trades": {v["symbol"]: [{"p": PRICES[v["symbol"]], "t": "2026-12-16T20:38:01.5Z"}]}, "next_page_token": None},
+                "get_stock_latest_quote": lambda v: {v["symbol"]: {"bp": PRICES[v["symbol"]] - .15, "ap": PRICES[v["symbol"]] - .05, "t": "2026-12-16T20:23:00Z"}},
+                "get_calendar": [{"date": "2026-12-16", "open": "09:30", "close": "16:00"}], **changes}
+
+    def test_each_symbol_gets_its_own_live_trade_and_delayed_spread(self):
+        a = FakeAlpaca(self.handlers())
+        with patch.object(bridge, "datetime", _Clock):
+            out = run(a, "exit_snapshot", {"symbols": ["GEO", "TXT"], "calendar_start": "2026-11-01"})
+        self.assertEqual({s: (q["bid"], q["ask"]) for s, q in out["quotes"].items()}, {"GEO": (31.45, 31.55), "TXT": (84.95, 85.05)})
+        self.assertEqual(out["quote_feed"], "alpaca_iex_trade_delayed_sip_spread")
+        self.assertEqual({(n, v["feed"]) for n, v in a.calls if n.startswith("get_stock")}, {("get_stock_trades", "iex"), ("get_stock_latest_quote", "delayed_sip")})
+        # The engine measures quote age from this: taken after the reads, so never earlier than a quote.
+        self.assertGreater(out["captured_at"], "2026-12-16T20:38:02")
+
+    def test_wrong_symbol_or_empty_answers_give_no_price(self):
+        for change in ({"get_stock_latest_quote": {"MSFT": {"bp": 31.4, "ap": 31.5, "t": "2026-12-16T20:23:00Z"}}},
+                       {"get_stock_trades": {"trades": {}, "next_page_token": None}}, {"get_stock_latest_quote": {}}):
+            with self.subTest(change=list(change)), patch.object(bridge, "datetime", _Clock):
+                out = run(FakeAlpaca(self.handlers(**change)), "exit_snapshot", {"symbols": ["GEO"], "calendar_start": "2026-11-01"})
+                self.assertEqual((out["quotes"]["GEO"]["bid"], out["quotes"]["GEO"]["unavailable"]), (None, "unknown_spread"))
+
     def test_snapshot_reads_only_and_caps_symbols(self):
-        a = FakeAlpaca({"get_all_positions": [{"symbol": "GEO", "qty": "15"}], "get_orders": [OLD],
-                        "get_stock_latest_quote": {"quotes": {"GEO": {"bp": 31.5, "ap": 31.6, "t": "2026-12-16T20:38:00Z"}}},
-                        "get_calendar": [{"date": "2026-12-16", "open": "09:30", "close": "16:00"}]})
-        out = run(a, "exit_snapshot", {"symbols": ["GEO"], "calendar_start": "2026-11-01"})
+        a = FakeAlpaca(self.handlers())
+        with patch.object(bridge, "datetime", _Clock):
+            out = run(a, "exit_snapshot", {"symbols": ["GEO"], "calendar_start": "2026-11-01"})
         self.assertEqual(a.writes(), [])
-        self.assertEqual(out["quotes"]["GEO"]["bid"], 31.5)
         self.assertEqual(out["calendar"][0]["date"], "2026-12-16")
         cal = [c for c in a.calls if c[0] == "get_calendar"][0][1]
         self.assertEqual(cal["start"], "2026-11-01")

@@ -85,12 +85,7 @@ def daily_bars_request(symbol: str, start: str, end: str) -> dict[str, Any]:
     }
 
 
-def latest_quote_request(symbol: str) -> dict[str, Any]:
-    """Request the account-compatible execution reference explicitly."""
-    return {"symbol": symbol, "feed": "iex"}
-
-
-# Entry pricing. IEX's own bid/ask is one venue and is often far from the market,
+# Entry and exit pricing. IEX's own bid/ask is one venue and is often far from the market,
 # but its trades print at market prices. So: live price from the latest IEX trade,
 # spread from the consolidated quote the data plan serves 15 minutes late.
 ENTRY_QUOTE_FEED = "alpaca_iex_trade_delayed_sip_spread"
@@ -131,7 +126,7 @@ def _exact_quote(payload: Any, symbol: str) -> dict[str, Any]:
 
 
 def entry_quote(trades: Any, delayed: Any, symbol: str, now: datetime) -> dict[str, Any]:
-    """Estimated live bid/ask for a new entry, or no prices plus an ``unavailable`` reason.
+    """Estimated live bid/ask for an entry or exit, or no prices plus an ``unavailable`` reason.
 
     ``timestamp`` is the live trade's time. ``delayed_move_bps`` is how far that
     trade is from the delayed midpoint, for the caller's cross-check.

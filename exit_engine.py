@@ -9,6 +9,7 @@ marketable limit; the stop leg stays live. Any ambiguity alerts and waits.
 from __future__ import annotations
 
 import datetime as dt
+import math
 import time
 from decimal import ROUND_FLOOR, Decimal, InvalidOperation
 from pathlib import Path
@@ -18,6 +19,7 @@ from zoneinfo import ZoneInfo
 import entry_expiry
 import exit_ledger
 import exit_policy
+from broker_normalization import ENTRY_QUOTE_FEED
 from sqlite_ledger import read_jsonl
 
 ET = ZoneInfo("America/New_York")
@@ -182,6 +184,47 @@ def _limit_price(bid: Decimal, offset_bps: float, max_dev_bps: float) -> Decimal
     return limit
 
 
+def _plain(value: Any) -> Any:
+    """A quote field as the private log may keep it: finite number, short text or None."""
+    if isinstance(value, str):
+        return value[:40]
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    return value if math.isfinite(value) else None
+
+
+def _sell_quote(quote: Any, feed: Any, read_at: dt.datetime | None, cfg: dict[str, Any]) -> tuple[Decimal | None, dict[str, Any]]:
+    """The live bid to sell at (None if unusable) and the quote record to log.
+
+    Age counts from when the quote was read, not from the cycle's start: the
+    broker calls take several seconds, so a live quote is newer than the cycle
+    clock. Unlike entries there is no price-move limit: declining to sell after
+    a sharp move would keep a position the plan has already closed.
+    """
+    quote = quote if isinstance(quote, dict) else {}
+    price = lambda key: None if isinstance(quote.get(key), bool) else _dec(quote.get(key))
+    bid, low, high = price("bid"), price("delayed_bid"), price("delayed_ask")
+    stamp = _time(quote.get("timestamp"))
+    age = (read_at - stamp).total_seconds() if read_at and stamp else None
+    if feed != ENTRY_QUOTE_FEED:
+        problem = "quote_feed_unavailable"
+    elif quote.get("unavailable"):
+        problem = str(quote["unavailable"])[:40]
+    elif bid is None or low is None or high is None or bid <= 0 or low <= 0 or high < low:
+        problem = "unknown_spread"
+    elif age is None or not -5 <= age <= cfg["max_quote_age_seconds"]:
+        problem = "stale_quote"
+    elif (high - low) / ((high + low) / 2) * 10000 > Decimal(str(cfg["max_spread_bps"])):
+        problem = "spread_too_wide"
+    else:
+        problem = None
+    record = {"problem": problem, "age_seconds": None if age is None else round(age, 1),
+              "read_at": read_at.isoformat(timespec="seconds") if read_at else None,
+              **{key: _plain(quote.get(key)) for key in ("bid", "timestamp", "last_trade", "delayed_bid", "delayed_ask",
+                                                         "delayed_timestamp", "delayed_move_bps")}}
+    return (None if problem else bid), record
+
+
 def run_exit_stage(root: Path, cfg: dict[str, Any], bridge: Callable, now: dt.datetime, *,
                    earnings: Callable | None = None) -> list[str]:
     root = Path(root)
@@ -231,6 +274,10 @@ def _run(root, cfg, policy, bridge, now, earnings) -> list[str]:
     start = max(min(entries.values()), today - dt.timedelta(days=110))
     symbols = sorted({str(i["plan"]["symbol"]) for i in intents})
     snapshot = bridge("exit_snapshot", {"symbols": symbols, "calendar_start": start.isoformat()})
+    returned = time.monotonic()
+    captured_at = _time(snapshot.get("captured_at"))
+    if captured_at is not None and (captured_at - now).total_seconds() < -5:
+        captured_at = None  # a read time before this cycle began would hide a stale quote
     sessions = entry_expiry.sessions(snapshot.get("calendar"))
     cycle = exit_policy.exit_cycle(now, sessions)
     if cycle is None:
@@ -273,9 +320,11 @@ def _run(root, cfg, policy, bridge, now, earnings) -> list[str]:
         first_seen = [dt.date.fromisoformat(r["ny_date"]) for r in rows if r.get("position_id") == ref
                       and r.get("status") in {"deferred", "prepared", "submitted", "failed"}]
         defer_reason = None
+        read_at = captured_at and captured_at + dt.timedelta(seconds=time.monotonic() - returned)
+        bid, record = _sell_quote((snapshot.get("quotes") or {}).get(symbol), snapshot.get("quote_feed"), read_at, cfg)
 
         def defer(reason):
-            _append(root, _row(ref, symbol, trigger, cycle, "deferred", now, reason=reason))
+            _append(root, _row(ref, symbol, trigger, cycle, "deferred", now, reason=reason, quote=record))
             lines.append(f"EXIT_DEFERRED {reason} {symbol}")
 
         quantity = Decimal(str(plan["quantity"]))
@@ -296,14 +345,10 @@ def _run(root, cfg, policy, bridge, now, earnings) -> list[str]:
                  and _dec(tp.get("filled_qty") or 0) == 0 and _dec(tp.get("qty")) == quantity
                  and str(tp.get("side")) == "sell" and str(tp.get("symbol")) == symbol
                  and sl.get("status") in {"held", "new"} and _dec(sl.get("qty")) == quantity)
-        quote = (snapshot.get("quotes") or {}).get(symbol) or {}
         limit: Decimal | None = None
-        bid, ask, stamp = _dec(quote.get("bid")), _dec(quote.get("ask")), _time(quote.get("timestamp"))
         if not ready:
             defer_reason = "exit_protection_not_ready"
-        elif (bid is None or ask is None or stamp is None or bid <= 0 or ask < bid
-              or (now - stamp).total_seconds() > cfg["max_quote_age_seconds"] or (now - stamp).total_seconds() < -5
-              or (ask - bid) / ((ask + bid) / 2) * 10000 > Decimal(str(cfg["max_spread_bps"]))):
+        elif bid is None:
             defer_reason = "exit_quote_unusable"
         else:
             limit = _limit_price(bid, policy["exit_marketable_offset_bps"], cfg["max_limit_deviation_bps"])

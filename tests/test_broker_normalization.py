@@ -48,9 +48,6 @@ class BrokerNormalizationTests(unittest.TestCase):
         self.assertEqual(args["take_profit_limit_price"], "110")
         self.assertEqual(args["stop_loss_stop_price"], "95")
 
-    def test_quote_request_explicitly_uses_iex_execution_feed(self):
-        self.assertEqual(norm.latest_quote_request("AAPL"), {"symbol": "AAPL", "feed": "iex"})
-
     def test_extracts_nested_symbol_quote(self):
         raw = {"data": {"quotes": {"AAPL": {"bp": 100.0, "ap": 100.1, "t": "2026-08-29T14:00:00Z"}}}}
         quote = norm.symbol_mapping(raw, "AAPL")

@@ -6,6 +6,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 from zoneinfo import ZoneInfo
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -52,7 +53,7 @@ class Bridge:
         if op == 'reconcile_many':
             return {'orders': [copy.deepcopy(self.t.parents[r]) for r in payload['client_order_ids']]}
         if op == 'exit_snapshot':
-            return copy.deepcopy({'captured_at': self.t.now.isoformat(), 'positions': self.t.positions,
+            return copy.deepcopy({'captured_at': self.t.captured_at or self.t.now.isoformat(), 'quote_feed': self.t.feed, 'positions': self.t.positions,
                                   'open_orders': self.t.open_orders, 'quotes': self.t.quotes,
                                   'calendar': calendar()})
         if op in ('reprice_exit', 'exit_readback'):
@@ -75,6 +76,7 @@ class ExitEngineTests(unittest.TestCase):
         (self.root / 'private').mkdir()
         self.now = at('2026-12-16', '15:38')
         self.parents, self.positions, self.open_orders, self.quotes = {}, [], [], {}
+        self.captured_at, self.feed = None, 'alpaca_iex_trade_delayed_sip_spread'
         self.intents, self.ledger = [], []
         self.add('GEO', 15, entry='2026-12-01T15:00:00Z', holding=3, stop=30.0, target=40.0, bid=31.50, ask=31.60)
         self.add('TXT', 6, entry='2026-11-18T15:00:00Z', holding=15, stop=77.58, target=93.02, bid=85.10, ask=85.20)
@@ -96,7 +98,9 @@ class ExitEngineTests(unittest.TestCase):
                              'filled_at': entry, 'filled_qty': str(qty), 'legs': [tp, sl]}
         self.positions.append({'symbol': sym, 'qty': str(qty), 'side': 'long'})
         self.open_orders += [copy.deepcopy(tp), copy.deepcopy(sl)]
-        self.quotes[sym] = {'bid': bid, 'ask': ask, 'timestamp': (self.now - dt.timedelta(seconds=20)).isoformat()}
+        self.quotes[sym] = {'bid': bid, 'ask': ask, 'timestamp': (self.now - dt.timedelta(seconds=20)).isoformat(),
+                            'last_trade': (bid + ask) / 2, 'delayed_bid': bid, 'delayed_ask': ask,
+                            'delayed_timestamp': (self.now - dt.timedelta(minutes=15)).isoformat(), 'delayed_move_bps': 0.0}
 
     def write_state(self):
         for name, rows in (('order_ledger.jsonl', self.ledger), ('private/order_intents.jsonl', self.intents)):
@@ -176,11 +180,104 @@ class ExitEngineTests(unittest.TestCase):
 
     def test_stale_quote_or_wide_spread_defers(self):
         self.quotes['GEO']['timestamp'] = (self.now - dt.timedelta(seconds=500)).isoformat()
-        self.quotes['TXT'] = {'bid': 80.0, 'ask': 90.0, 'timestamp': self.now.isoformat()}
+        self.quotes['TXT'].update(delayed_bid=80.0, delayed_ask=90.0)
         lines = self.run_stage()
         self.assertEqual(lines, ['EXIT_DEFERRED exit_quote_unusable GEO', 'EXIT_DEFERRED exit_quote_unusable TXT'])
         self.assertEqual(self.bridge.ops('reprice_exit'), [])
         self.assertEqual({r['status'] for r in exit_ledger.rows(self.root)}, {'deferred'})
+
+    def after(self, seconds):
+        return (self.now + dt.timedelta(seconds=seconds)).isoformat()
+
+    def deferred(self, symbol='GEO'):
+        return [r for r in exit_ledger.rows(self.root) if r['symbol'] == symbol and r['status'] == 'deferred'][-1]
+
+    def test_quote_newer_than_the_cycle_clock_is_fresh_not_invalid(self):
+        # ZETA 2026-12-18: cycle clock 20:38:26, quote read about 7 s later and
+        # stamped 5+ s after the clock. A live price must not be refused for that.
+        self.quotes['GEO']['timestamp'] = self.after(6.5)
+        self.captured_at = self.after(7)
+        self.assertIn('EXIT_SUBMITTED time_stop GEO 15 @ 31.46', self.run_stage())
+
+    def test_quote_age_counts_from_when_it_was_read(self):
+        self.captured_at = self.after(30)
+        for stamp, sells in ((-89, True), (-91, False), (34, True), (36, False)):
+            with self.subTest(stamp=stamp):
+                self.setUp()
+                self.captured_at = self.after(30)
+                self.quotes['GEO']['timestamp'] = self.after(stamp)
+                self.assertEqual('EXIT_SUBMITTED time_stop GEO 15 @ 31.46' in self.run_stage(), sells)
+                if not sells:
+                    self.assertEqual(self.deferred()['quote']['problem'], 'stale_quote')
+
+    def test_quote_keeps_ageing_during_slow_earnings_lookups(self):
+        clock = [1000.0]
+
+        def slow(symbol, today, next_session, deadline):
+            clock[0] += 110
+            return EarningsFacts(None, None, ())
+        with patch.object(ee.time, 'monotonic', side_effect=lambda: clock[0]):
+            lines = self.run_stage(earnings=slow)  # quotes were already 20 s old when read
+        self.assertIn('EXIT_DEFERRED exit_quote_unusable GEO', lines)
+        self.assertEqual(self.deferred()['quote']['age_seconds'], 130.0)
+
+    def test_unusable_read_time_fails_closed(self):
+        for bad in ('', 'nonsense', '2026-12-16T20:38:05', self.after(-6)):
+            with self.subTest(read=bad):
+                self.setUp()
+                self.captured_at = bad or 'x'
+                self.assertIn('EXIT_DEFERRED exit_quote_unusable GEO', self.run_stage())
+                self.assertEqual(self.bridge.ops('reprice_exit'), [])
+
+    def test_sharp_price_move_does_not_block_a_sell(self):
+        self.quotes['GEO']['delayed_move_bps'] = 900.0
+        self.assertIn('EXIT_SUBMITTED time_stop GEO 15 @ 31.46', self.run_stage())
+
+    def test_spread_limit_uses_the_consolidated_quote(self):
+        self.quotes['GEO'].update(delayed_bid=30.0, delayed_ask=32.0)  # 645 bps
+        self.assertIn('EXIT_DEFERRED exit_quote_unusable GEO', self.run_stage())
+        self.assertEqual(self.deferred()['quote']['problem'], 'spread_too_wide')
+
+    def test_missing_or_malformed_prices_never_sell(self):
+        nan, inf = float('nan'), float('inf')
+        for change in ({'bid': None}, {'bid': nan}, {'bid': inf}, {'bid': 0}, {'bid': -1}, {'bid': True}, {'bid': 'x'}, {'delayed_bid': None},
+                       {'delayed_ask': None}, {'delayed_bid': 0}, {'delayed_bid': 33.0, 'delayed_ask': 32.0}, {'delayed_ask': nan},
+                       {'timestamp': None}, {'timestamp': 'bad'}, {'timestamp': '2026-12-16T20:38:00'}):
+            with self.subTest(change=change):
+                self.setUp()
+                self.quotes['GEO'].update(change)
+                self.assertIn('EXIT_DEFERRED exit_quote_unusable GEO', self.run_stage())
+                self.assertNotIn('id-tp-GEO', [c['order_id'] for c in self.bridge.ops('reprice_exit')])
+        for quote in (None, {}, 'x', []):
+            with self.subTest(quote=quote):
+                self.setUp()
+                self.quotes['GEO'] = quote
+                self.assertIn('EXIT_DEFERRED exit_quote_unusable GEO', self.run_stage())
+
+    def test_other_feeds_are_refused(self):
+        for feed in ('alpaca_iex', None):
+            with self.subTest(feed=feed):
+                self.setUp()
+                self.feed = feed
+                self.assertIn('EXIT_DEFERRED exit_quote_unusable GEO', self.run_stage())
+                self.assertEqual(self.deferred()['quote']['problem'], 'quote_feed_unavailable')
+
+    def test_every_deferral_saves_the_quote(self):
+        self.quotes['GEO'] = {'bid': None, 'ask': None, 'timestamp': None, 'last_trade': None, 'delayed_bid': 31.4, 'delayed_ask': 31.7,
+                              'delayed_timestamp': 'T', 'unavailable': 'unknown_spread'}
+        self.quotes['TXT'].update(bid=77.0)
+        self.run_stage()
+        self.assertEqual(self.deferred()['quote'], {
+            'problem': 'unknown_spread', 'age_seconds': None, 'read_at': self.now.isoformat(), 'bid': None, 'timestamp': None, 'last_trade': None,
+            'delayed_bid': 31.4, 'delayed_ask': 31.7, 'delayed_timestamp': 'T', 'delayed_move_bps': None})
+        self.assertEqual((self.deferred('TXT')['reason'], self.deferred('TXT')['quote']['problem'], self.deferred('TXT')['quote']['bid']), ('stop_zone', None, 77.0))
+
+    def test_saved_quote_never_breaks_the_log(self):
+        self.quotes['GEO'].update(bid=float('nan'), last_trade=float('inf'), delayed_timestamp={'x': [1]}, timestamp='y' * 500)
+        self.assertIn('EXIT_DEFERRED exit_quote_unusable GEO', self.run_stage())
+        saved = self.deferred()['quote']
+        self.assertEqual((saved['bid'], saved['last_trade'], saved['delayed_timestamp']), (None, None, None))
+        self.assertLessEqual(len(saved['timestamp']), 40)
 
     def test_stop_zone_defers_and_is_not_stuck(self):
         self.quotes['GEO'].update(bid=29.9, ask=30.0)

@@ -20,6 +20,7 @@ call before work starts (money, policy or trading behaviour).
 | Private gate events | `9dea57e` | `private/gate_events.jsonl`: one row per block with candidate link and measured values. Plain owner-only file, never the SQLite journal. |
 | Liquidity screen before research; volume limit 500k → 400k | `2f04272` | Was item 4. One daily whole-market table, 8 leads requested, best 5 tradeable kept. 30-day replay at 400k: 177 of 1,153 leads and 19 of 157 dossiers dropped; no run left with fewer than 2 leads. |
 | Entry pricing: IEX trade + delayed consolidated spread | `304c370` | Was item 2. Free on the current plan. 30-day replay: 22 of 23 volume-qualified dossiers that were spread-blocked and never reviewed get a usable price. |
+| Exit pricing and exit clock fix | this release | Was item 2. Quote age was measured from the cycle start, about 7 s before the quote was read, so live quotes were refused as future-dated (ZETA, 2026-12-18, twice). Replay of 330 past exit moments with that delay: 38% would have been accepted. Bids now come from the IEX trade less half the consolidated spread: 94% of 783 moments sell versus 75% for the IEX bid without the delay. |
 | Weekly gate-pattern check (Fri 17:45 ET) | `9dea57e` | Silent unless a gate pattern recurs: share ≥40%, repeat symbol, per-stock counterfactual vs untraded baseline. |
 
 ## Open — ranked by expected impact
@@ -35,13 +36,12 @@ call before work starts (money, policy or trading behaviour).
 - **Do next:** split that lost 1.3% into overnight gap, time to discovery and research-to-order
   delay; and measure `candidate_outcomes` from a buyable price, not the previous close.
 
-### 2. Exit quotes still come from IEX — **decision**
-- **Why:** entries now use the latest IEX trade plus the delayed consolidated spread
-  (shipped); mechanical exits still read the IEX bid/ask, which is often far from the
-  market. `exit_quote_unusable` deferred exits 4 times in 30 days, hitting both time exits
-  the desk has ever made: GEO (one slot) and ZETA (three slots, sold a session late).
-- **Do:** measure IEX bid error at past exit moments first, then decide whether to reuse
-  `entry_quote` for exits.
+### 2. Quiet stocks at exit time
+- **Why:** after the exit-pricing release about 6% of past exit moments still have no usable
+  price, nearly all because IEX had no trade in the last 2 minutes (GEO, 2026-12-17 09:58).
+- **Now:** the exit waits for the next cycle and the stop stays live.
+- **Do:** read the saved quotes in `private/exit_decisions.jsonl` after a few weeks of real
+  exits. Only then consider an older trade or another source for the last slot of the day.
 
 ### 3. Give reviewers the inputs their rubric scores
 - **Why:** market regime, fundamental trajectory and valuation carry 25% (short) / 40%

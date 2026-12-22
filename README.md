@@ -129,7 +129,8 @@ Discovery's search-only toolset, two model turns, advisory `--run-budget 130`,
 are unchanged. More result capacity is not a demonstrated qualification gain;
 compare actual tool-call counts, sourceable candidates and stage latency after release.
 
-## Entry pricing
+## Entry and exit pricing
+<a id="entry-pricing"></a>
 
 IEX is one venue, and its own bid/ask is often far from the market, but its trades print
 at market prices. New buys are therefore priced as **latest IEX trade ± half the
@@ -145,7 +146,10 @@ name is `alpaca_iex_trade_delayed_sip_spread`.
   (`delayed_quote_before_open`). Missing or invalid inputs block with `unknown_spread`.
 - Odd-lot trades count, so the bridge uses `get_stock_trades`; Alpaca's "latest trade"
   tools leave them out and return older prices.
-- Mechanical exits still use the IEX quote.
+- **Mechanical exits use the same price source** (`exit_snapshot`), with two differences: the
+  spread and trade age are checked, but the 150 bps move check is not, because declining to
+  sell after a sharp move would keep a position the plan has already closed. Age counts from
+  when the quote was read, not from the start of the cycle.
 
 Replay of 275 research moments (Sep 8 – Dec 21, 2026): usable 90% versus 81% for the IEX
 quote; estimated ask never more than 68 bps from the real one, versus 12% of IEX asks more
@@ -321,9 +325,11 @@ sessions' 09:58 cycle, repeating until closed.
 The only mutation is `replace_order_by_id` on the live bracket take-profit:
 limit = bid − 10 bps (floored to the cent), never more than 150 bps below the
 bid and always above the stop (otherwise `stop_zone`, the stop owns it). The
-stop leg stays live. Quote ≤120 s, spread ≤600 bps, broker quantity must equal
-the managed quantity, at most 5 new exits per NY day. Every action is recorded
-in `private/exit_decisions.jsonl`; reconciliation and the watchdog follow the
+stop leg stays live. The bid is the latest IEX trade less half the delayed
+consolidated spread ([pricing](#entry-pricing)); trade ≤120 s old when read,
+spread ≤600 bps, broker quantity must equal the managed quantity, at most 5 new
+exits per NY day. Every action is recorded in `private/exit_decisions.jsonl`, and
+each deferral saves the quote it saw and why it was refused; reconciliation and the watchdog follow the
 recorded replacement and label fills `time_stop`/`earnings_protection`.
 Ambiguous outcomes never retry a mutation; `exit_readback` resolves them
 read-only before reconciliation. A typed replace rejection alerts

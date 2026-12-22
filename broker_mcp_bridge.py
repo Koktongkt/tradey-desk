@@ -12,7 +12,7 @@ from zoneinfo import ZoneInfo
 import entry_eligibility
 from fastmcp import Client
 from broker_credentials import configured_alpaca_env
-from broker_normalization import ENTRY_QUOTE_FEED, average_volume, delayed_quote_request, entry_quote, find_mapping_with_keys, latest_quote_request, latest_trade_request, symbol_mapping, tool_arguments
+from broker_normalization import ENTRY_QUOTE_FEED, average_volume, delayed_quote_request, entry_quote, find_mapping_with_keys, latest_trade_request, symbol_mapping, tool_arguments
 from market_data import consolidated_daily_bars
 
 def text_result(result:Any)->Any:
@@ -505,19 +505,17 @@ async def exit_operation(a:Alpaca,op:str,p:dict[str,Any])->Any:
         try:start=datetime.fromisoformat(str(p.get("calendar_start"))).date()
         except ValueError as error:raise RuntimeError("exit_payload_invalid") from error
         if not today-timedelta(days=120)<=start<=today:raise RuntimeError("exit_payload_invalid")
-        positions,orders,calendar,*quotes=await asyncio.gather(
+        now=datetime.now(timezone.utc)
+        positions,orders,calendar,*market=await asyncio.gather(
             a.call("get_all_positions"),complete_open_orders(a),
             a.call("get_calendar",{"start":start.isoformat(),"end":(today+timedelta(days=14)).isoformat(),"date_type":"TRADING"}),
-            *(a.call("get_stock_latest_quote",latest_quote_request(s)) for s in symbols))
-        out={}
-        for s,quote in zip(symbols,quotes):
-            q=symbol_mapping(quote,s) or first_dict(quote)
-            out[s]={"bid":q.get("bid_price") or q.get("bp") or q.get("bid"),"ask":q.get("ask_price") or q.get("ap") or q.get("ask"),
-                    "timestamp":q.get("timestamp") or q.get("t")} if q else None
+            *(a.call("get_stock_trades",latest_trade_request(s,now)) for s in symbols),
+            *(a.call("get_stock_latest_quote",delayed_quote_request(s)) for s in symbols))
+        out={s:entry_quote(trades,delayed,s,now) for s,trades,delayed in zip(symbols,market,market[len(symbols):])}
         if not isinstance(positions,list) or any(not isinstance(r,dict) for r in positions):
             raise RuntimeError("managed_positions_unverified")
         return {"captured_at":datetime.now(timezone.utc).isoformat().replace("+00:00","Z"),"positions":positions,
-                "open_orders":orders,"quotes":out,"quote_feed":"alpaca_iex",
+                "open_orders":orders,"quotes":out,"quote_feed":ENTRY_QUOTE_FEED,
                 "calendar":[{k:row.get(k) for k in ("date","open","close")} for row in listish(calendar) if isinstance(row,dict)]}
     if op=="reprice_exit":
         order_id=_exit_ref(p.get("order_id"));ref=_exit_ref(p.get("client_order_id"))
