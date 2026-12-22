@@ -281,8 +281,9 @@ async def candidate_outcome_prices(a:Alpaca,candidates:list[Any])->list[dict[str
         if c.get("entry_at"):
             session=at.astimezone(NY).date().isoformat();session_close=dict(closes).get(session);known=c.get("known_entry");bought=entries.get((symbol,at))
             if session_close is None or not (known or bought):continue
-            # A later split rescales every close, so carry the entry relative to its own session's close.
-            price,spy_price=(known["entry_price"]*session_close/known["entry_session_close"],known["spy_entry"]) if known else bought
+            price,spy_price=(known["entry_price"],known["spy_entry"]) if known else bought
+            # A later split rescales every close, so the entry follows. A smaller change is a corrected close.
+            if known and abs(session_close/known["entry_session_close"]-1)>.04:price*=session_close/known["entry_session_close"]
             extra={"entry_basis":"buyable_v1","entry_session":session,"entry_session_close":session_close}
         # Session h is the h-th regular close after research (same day if researched before 16:00 ET).
         local=at.astimezone(NY);first=local.date().isoformat()

@@ -37,7 +37,8 @@ call before work starts (money, policy or trading behaviour).
   sessions, 95% CI −0.8% to +1.5% (225 ideas). No edge is demonstrated. (+0.8%, quoted
   earlier the same day, counted two winners twice.)
 - **Scorecard fixed (this release):** `candidate_outcomes` now starts at the first price the
-  desk could have bought at. See the README section "Candidate outcomes".
+  desk could have bought at. See the README section "Candidate outcomes". Left from review: on a
+  rate limit, wait before reading symbols one by one (today the job fails loudly and runs again).
 
 ### 2. Quiet stocks at exit time
 - **Why:** after the exit-pricing release about 6% of past exit moments still have no usable

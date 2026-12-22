@@ -107,6 +107,11 @@ class BridgeEntryTests(unittest.TestCase):
         self.assertEqual((row["entry_price"], row["entry_session_close"]), (115.0, 120.0))
         self.assertEqual(fake.reads("5Min"), [])
 
+    def test_a_corrected_close_does_not_move_the_entry_price(self):
+        known = {"entry_price": 115.0, "spy_entry": 502.0, "entry_session_close": 119.4}
+        row = outcomes(FakeAlpaca(DAILY, MINUTE), candidate(known_entry=known))[0]
+        self.assertEqual((row["entry_price"], row["entry_session_close"]), (115.0, 120.0))
+
     def test_no_price_means_no_score(self):
         for daily, minute, errors in ((DAILY, {}, ()), (DAILY, {"AAA": MINUTE["AAA"]}, ()), (DAILY, MINUTE, ("5Min",)),
                                       ({**DAILY, "AAA": DAILY["AAA"][2:]}, MINUTE, ())):
@@ -190,7 +195,8 @@ class NightlyRunTests(unittest.TestCase):
             self.sent.append(json.loads(input)["candidates"])
             return types.SimpleNamespace(returncode=0, stdout=json.dumps(list(reply)))
         with patch.object(co, "ROOT", self.root), patch.object(co, "run_bridge", bridge_run), \
-                patch.object(co, "broker_executable", return_value="x"), patch("sys.argv", ["candidate_outcomes.py"]):
+                patch.object(co, "broker_executable", return_value="x"), \
+                patch.object(co.dt, "datetime", Clock), patch("sys.argv", ["candidate_outcomes.py"]):
             return co.main()
 
     def idea(self, cid, researched="2026-12-15T15:00:00Z"):
@@ -226,13 +232,46 @@ class NightlyRunTests(unittest.TestCase):
         shown.assert_called_once_with("SYSTEM_FAILURE candidate_outcomes")
         self.assertEqual(len(self.rows()), 4)
 
-    def test_a_few_missing_or_not_yet_due_scores_are_normal(self):
+    def test_a_few_missing_scores_are_normal(self):
         for i in range(10):
             self.idea(f"c{i}")
         self.assertEqual(self.run_main([self.reply(candidate_id=f"c{i}") for i in range(6)]), 0)
+
+    def test_ideas_not_due_yet_are_not_missing(self):
+        self.idea("c1")
         self.write("candidates.jsonl", *({"candidate_id": f"new{i}", "symbol": "AAA", "price": 1, "spy_price": 1,
-                                          "researched_at": datetime.now(timezone.utc).isoformat()} for i in range(9)))
-        self.assertEqual(self.run_main([self.reply(candidate_id=f"c{i}") for i in range(6)]), 0)
+                                          "researched_at": NOW.isoformat()} for i in range(9)))
+        self.assertEqual(self.run_main([self.reply()]), 0)
+
+    def test_old_ideas_that_never_scored_do_not_fail_every_night(self):
+        for i in range(8):
+            self.idea(f"gone{i}", researched="2026-09-15T15:00:00Z")
+        self.idea("c1")
+        self.assertEqual(self.run_main([self.reply()]), 0)
+        self.assertEqual(len(self.sent[0]), 9)  # still asked for, so a first backfill works
+
+    def test_a_damaged_score_is_rebuilt_instead_of_stopping_the_job(self):
+        whole = self.reply()
+        for key in ("prices", "entry_price", "spy_entry", "entry_session_close"):
+            for value in (None, "x", 0, -1):
+                with self.subTest(key=key, value=value):
+                    self.setUp()
+                    self.idea("c1")
+                    self.write("candidate_outcomes.jsonl", {**whole, key: value})
+                    self.assertEqual(self.run_main([self.reply()]), 0)
+                    self.assertNotIn("known_entry", self.sent[-1][0])
+                    self.assertEqual(self.rows()[-1]["entry_price"], 115.0)
+
+    def test_new_ideas_all_missing_is_reported_the_same_night(self):
+        for i in range(40):
+            self.idea(f"c{i}", researched="2026-12-01T15:00:00Z")
+        old = [self.reply(candidate_id=f"c{i}", entry_session="2026-12-01") for i in range(40)]
+        self.write("candidate_outcomes.jsonl", *old)
+        for i in range(3):
+            self.idea(f"n{i}", researched="2026-12-17T15:00:00Z")
+        with patch("builtins.print"):
+            self.assertEqual(self.run_main(old), 4)
+        self.assertEqual(self.run_main([*old, self.reply(candidate_id="n0")]), 0)
 
     def test_a_delisted_stock_stops_being_requested(self):
         self.idea("c1", researched="2026-09-15T15:00:00Z")

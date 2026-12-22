@@ -323,7 +323,8 @@ within 48 minutes of the close. SPY is read at the same bar. Session 1 is the en
 - The dashboard counts each stock once per entry day and keeps traded and skipped apart.
 - Costs, stops and targets are not included: this measures idea selection, not trade results.
 - Entry prices are read once and follow later splits. Reads are batched, and the job reports
-  `SYSTEM_FAILURE candidate_outcomes` if more than 5 and 20% of due scores are missing.
+  `SYSTEM_FAILURE candidate_outcomes` if more than 5 and 20% of due scores are missing,
+  or if none of 3 or more new ideas could be scored.
 
 ## Mechanical exits (Phase 1)
 

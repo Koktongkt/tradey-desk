@@ -4,7 +4,7 @@
 Scores start at the first price the desk could have bought at, not the previous
 close in the research file, which credits moves that came before any order."""
 from __future__ import annotations
-import argparse,datetime as dt,hashlib,json,subprocess
+import argparse,datetime as dt,hashlib,json,math,subprocess
 from pathlib import Path
 from typing import Any
 from broker_process import bridge_command, broker_executable, run_bridge
@@ -52,6 +52,11 @@ def scored(rows:list[Any])->dict[str,dict[str,Any]]:
     """Latest buyable-price score per candidate id."""
     return {str(r["candidate_id"]):r for r in rows if isinstance(r,dict) and r.get("candidate_id") and r.get("entry_basis")==BASIS}
 
+def _usable(row:dict[str,Any]|None)->bool:
+    """Whether a stored score is whole enough to build on; a damaged one is scored again."""
+    return bool(row) and isinstance(row.get("prices"),dict) and all(
+        isinstance(row.get(k),(int,float)) and math.isfinite(row[k]) and row[k]>0 for k in ("entry_price","spy_entry","entry_session_close"))
+
 def one_per_entry(rows:list[dict[str,Any]])->list[dict[str,Any]]:
     """One row per symbol and entry session (the earliest idea), traded if any of its ideas was."""
     out:dict[tuple[Any,...],dict[str,Any]]={}
@@ -75,7 +80,7 @@ def _bought_soon_after(candidate:dict[str,Any],buys:list[dict[str,Any]])->bool:
 def main()->int:
     ap=argparse.ArgumentParser(); ap.add_argument("--fixture"); a=ap.parse_args()
     try:
-        latest={}; due=set()
+        latest={}; due=set(); fresh=set()
         if a.fixture: data=json.loads(Path(a.fixture).read_text())
         else:
             candidates=read_jsonl(ROOT/"candidates.jsonl"); trades=read_jsonl(ROOT/"trade_journal.jsonl")
@@ -85,14 +90,16 @@ def main()->int:
             for c in candidates:
                 c.setdefault("candidate_id",hashlib.sha256(f"{c.get('symbol')}|{c.get('researched_at')}".encode()).hexdigest()[:20])
                 c["traded"]=str(c["candidate_id"]) in traded_ids or _bought_soon_after(c,buys)
-                entry_at=buyable_at(c.get("researched_at")); known=latest.get(str(c["candidate_id"]))
+                entry_at=buyable_at(c.get("researched_at")); known=latest.get(str(c["candidate_id"])); known=known if _usable(known) else None
                 now=dt.datetime.now(NY)
                 if entry_at is None:continue
                 if known and ("30" in known["prices"] or now-entry_at>GIVE_UP):continue  # finished, or no longer trading
                 c["entry_at"]=entry_at.isoformat()
                 if known:c["known_entry"]={k:known[k] for k in ("entry_price","spy_entry","entry_session_close")}
                 todo.append(c)
-                if now-entry_at>dt.timedelta(days=1):due.add(str(c["candidate_id"]))
+                if dt.timedelta(days=1)<now-entry_at<=GIVE_UP:
+                    due.add(str(c["candidate_id"]))
+                    if not known and now-entry_at<=dt.timedelta(days=7):fresh.add(str(c["candidate_id"]))
             if not todo:return 0
             p=run_bridge(bridge_command(ROOT,"outcomes",executable=broker_executable()),input=json.dumps({"candidates":todo}),timeout=240,cwd=ROOT,run=subprocess.run)
             if p.returncode: raise RuntimeError
@@ -100,7 +107,7 @@ def main()->int:
         for row in map(measure,data):
             if row!=latest.get(str(row.get("candidate_id"))):append(row)
         missing=due-{str(row.get("candidate_id")) for row in data}
-        if len(missing)>max(5,len(due)//5):raise RuntimeError("scores_missing")  # e.g. rate limited: never a silent success
+        if len(missing)>max(5,len(due)//5) or (len(fresh)>=3 and fresh<=missing):raise RuntimeError("scores_missing")  # e.g. rate limited: never a silent success
         return 0
     except Exception:
         print("SYSTEM_FAILURE candidate_outcomes"); return 4
