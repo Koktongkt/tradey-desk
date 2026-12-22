@@ -90,6 +90,17 @@ call before work starts (money, policy or trading behaviour).
   - Radar-stage gate blocks (e.g. `candidate_failed_qualification`) are not in gate events yet.
   - The same stock can appear in both the blocked group and the baseline.
 
+## Follow-ups from the liquidity-screen release (small, non-blocking)
+
+- **Table with missing sessions.** Up to 6 absent sessions still count as ready; if one
+  held a volume spike, a lead the autotrader would pass can be dropped until the next refresh.
+- **Split plus a rise on the same day.** Older volume is scaled by the price fall, not the
+  true split ratio, so a stock just above the limit can be dropped after a split.
+- **Unusual file damage.** Deeply nested JSON or huge integers escape the damaged-file
+  handling (`RecursionError` / `OverflowError`). Atomic writes make this very unlikely.
+- **Partial search, all leads dropped.** Reported as a healthy "no fresh setup" instead of
+  an incomplete search. The private run file still records both facts.
+
 ## Findings that argue against a change
 
 - **Reviewer split vs consensus:** the raw pooled figure (+3.5% at 5 sessions for
