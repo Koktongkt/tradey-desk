@@ -7,6 +7,7 @@ from discovery_collection import make_queries
 from discovery_process import run_collection
 from discovery_selection import records,selector_prompt,admit_selection
 from discovery_state import request_state
+import liquidity_screen
 
 
 class DiscoveryFailure(RuntimeError):
@@ -21,7 +22,21 @@ def run_selector(command,*,input:bytes,deadline:float,cwd:Path):
     return run_process(command,input,deadline=deadline,cwd=cwd,max_input_bytes=65536)
 
 
-def discover(cfg:dict,*,now:dt.datetime,deadline:float,history_path:Path,artifact_dir:Path,command_factory,selector_runner=None):
+def _screen(candidates,table,table_reason,cfg,audit):
+    """Drop untradeable leads before research; any fault keeps the old behaviour."""
+    screen={'status':'unavailable','reason':table_reason}
+    if table:
+        try:kept,screen=liquidity_screen.apply(candidates,table,cfg)
+        except (KeyError,TypeError,ValueError):screen={'status':'unavailable','reason':'screen_error'}
+        else:
+            if candidates and not kept:audit['reason']='no_discovered_candidate'
+            candidates=kept
+    candidates=candidates[:liquidity_screen.KEEP]
+    audit.update(liquidity_screen=screen,parsed_candidate_count=len(candidates),valid_url_count=len(candidates))
+    return candidates
+
+
+def discover(cfg:dict,*,now:dt.datetime,deadline:float,history_path:Path,artifact_dir:Path,command_factory,selector_runner=None,liquidity_dir:Path|None=None):
     if now.tzinfo is None or now.utcoffset() is None:raise ValueError('aware clock required')
     audit={'reason':'selector_unavailable','raw_candidate_count':0,'parsed_candidate_count':0,'valid_url_count':0,'stale_event_date_rejected':0}
     capture={'version':1,'as_of':now.isoformat(),'requests':[],'collection':None,'audit':audit}
@@ -62,16 +77,20 @@ def discover(cfg:dict,*,now:dt.datetime,deadline:float,history_path:Path,artifac
         if state.get('reason')=='containment_unconfirmed':raise DiscoveryFailure('state_containment_unconfirmed')
         history=state.get('history',{'version':1,'entries':[]})
         if state.get('status')!='ok':audit['history_status']='unavailable'
-        prompt=selector_prompt(collection,history,now=now)
+        screening=cfg.get('liquidity_screen_enabled') is True and liquidity_dir is not None
+        table,table_reason=liquidity_screen.load_table(liquidity_dir,now=now) if screening else (None,'off')
+        limit=liquidity_screen.ASK if table else liquidity_screen.KEEP
+        prompt=selector_prompt(collection,history,now=now,limit=limit)
         command=command_factory()
         if monotonic()>=deadline:raise DiscoveryFailure('selector_timeout')
         runner=selector_runner or run_selector
         result=runner(command,input=prompt.encode(),deadline=deadline,cwd=Path(__file__).resolve().parent)
         if result.returncode:raise DiscoveryFailure('selector_timeout' if result.returncode==124 else 'selector_unavailable')
         if monotonic()>=deadline:raise DiscoveryFailure('selector_timeout')
-        candidates,parsed=admit_selection(result.stdout,collection,now=now);audit.update(parsed)
+        candidates,parsed=admit_selection(result.stdout,collection,now=now,limit=limit);audit.update(parsed)
         if monotonic()>=deadline:raise DiscoveryFailure('selector_timeout')
         if not candidates and collection.get('coverage_complete') is not True:raise DiscoveryFailure('collection_incomplete')
+        if screening:candidates=_screen(candidates,table,table_reason,cfg,audit)
         # Capture actual selection output privately; no text is forwarded as an
         # error. It remains untrusted, source-bound and strictly size-limited.
         capture['selector_output']=result.stdout

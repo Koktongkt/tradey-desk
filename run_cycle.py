@@ -472,6 +472,8 @@ def main()->int:
     if not in_window(window):audit_result(a.mode,"schedule",0,"DECISION skipped outside_window");return 0
     daily=a.mode in {"premarket","postclose"}
     if daily and completed_today(a.mode):audit_result(a.mode,"schedule",0,"DECISION skipped already_completed");return 0
+    # Best effort, always exits 0: catch up before the open if the evening refresh missed.
+    if a.mode=="premarket":execute([sys.executable,str(ROOT/"liquidity_screen.py"),"refresh"],timeout_seconds=120,attempts=1)
     if a.mode in {"premarket","radar"}:rc=execute([sys.executable,str(ROOT/"alpha_radar.py")],timeout_seconds=990,attempts=1,audit_mode=a.mode,audit_stage="research")
     elif a.mode=="autotrader":rc=execute([sys.executable,str(ROOT/"autotrader.py")],timeout_seconds=600,attempts=1,audit_mode=a.mode,audit_stage="execution")
     elif a.mode=="postclose":
@@ -479,6 +481,7 @@ def main()->int:
         if not rc:
             execute([sys.executable,str(ROOT/"shadow_calibration.py")],timeout_seconds=300,attempts=1)
             rc=execute([sys.executable,str(ROOT/"public_dashboard.py")],timeout_seconds=120,attempts=2,audit_mode=a.mode,audit_stage="dashboard_build")
+        execute([sys.executable,str(ROOT/"liquidity_screen.py"),"refresh"],timeout_seconds=120,attempts=1)
     else:rc=execute(["bash",str(ROOT/"deploy_dashboard.sh")],timeout_seconds=300,attempts=1,audit_mode=a.mode,audit_stage="deployment")
     if daily and rc==0:mark_completed(a.mode)
     return rc

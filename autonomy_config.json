@@ -13,7 +13,8 @@
   "gap_retrieval_enabled": true,
   "allow_fractional_shares": false,
   "min_price_usd": 1,
-  "min_average_volume": 500000,
+  "min_average_volume": 400000,
+  "liquidity_screen_enabled": true,
   "max_spread_bps": 600,
   "allowed_quote_feeds": [
     "alpaca_iex"

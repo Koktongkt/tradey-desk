@@ -116,8 +116,8 @@ The sector focus is chosen statelessly from eleven equity sectors using UTC
 twenty-minute buckets: retries within a bucket agree, and the next bucket rotates.
 It is a coverage instruction, never a candidate quota or an eligibility exception.
 
-Discovery still merges/deduplicates results and retains **at most five candidates
-and five URLs total**, with no per-lane quota. The focused parent allocates up to
+Discovery still merges/deduplicates results and, after the liquidity screen, retains
+**at most five candidates and five URLs total**, with no per-lane quota. The focused parent allocates up to
 **five initial bindings per candidate / 25 unique extraction URLs**, in coverage
 rounds that preserve each first eligible scout seed. Extraction uses at most five
 batches of five URLs, with at most three batches concurrently in flight. These are
@@ -128,6 +128,25 @@ Discovery's search-only toolset, two model turns, advisory `--run-budget 130`,
 165-second stage timeout, overall research cutoff, evidence gates and schedules
 are unchanged. More result capacity is not a demonstrated qualification gain;
 compare actual tool-call counts, sourceable candidates and stage latency after release.
+
+## Liquidity screen before research
+
+`liquidity_screen.py` drops leads the autotrader would refuse anyway, before any
+research is spent on them. One Massive grouped-daily request per session (refreshed
+after the close, with a catch-up at the premarket run) maintains
+`private/liquidity_screen/table.json`: average volume over the same 60-calendar-day
+range as the autotrader's lookup, plus the last close, for every US ticker.
+
+- While the table is current, discovery asks for eight leads instead of five and keeps
+  the best five that pass. It uses the autotrader's own limits: `min_average_volume`
+  (**400,000 shares/day**), `min_price_usd` and the whole-share price cap.
+- If the table is missing, damaged or not from the last completed session, discovery
+  behaves exactly as before. A possible recent split gets no volume verdict.
+- Dropped leads and reasons are saved in each private discovery run file.
+- The autotrader's own fresh volume check is unchanged and remains the authority.
+- Turn it off with `"liquidity_screen_enabled": false`. Rebuild the table from scratch
+  with `python liquidity_screen.py refresh --backfill` (about 12 minutes, paced to the
+  data plan's request limit).
 
 ## Research provider/model pin
 

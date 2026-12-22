@@ -8,7 +8,7 @@ CFG = json.loads((Path(__file__).resolve().parents[1] / "autonomy_config.json").
 
 class ExecutionPolicyTests(unittest.TestCase):
     def test_production_volume_and_paper_gate_settings(self):
-        self.assertEqual(CFG["min_average_volume"], 500000)
+        self.assertEqual(CFG["min_average_volume"], 400000)
         self.assertEqual(CFG["broker_mode"], "paper")
         self.assertTrue(CFG["enabled"])
         self.assertFalse(CFG["allow_fractional_shares"])

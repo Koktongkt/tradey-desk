@@ -18,6 +18,7 @@ call before work starts (money, policy or trading behaviour).
 | Expose opaque `unspecified` failures | `8cd6a8e` | Typed private cycle-failure diagnostics; v3 entry-authority reasons allowlisted. |
 | Tiered cron alerts | `9dea57e` | Gate / transient / action tiers; research-drought escalation; strict `DETAIL` line. 30-day replay: 458 failure exits → 90 pushes. |
 | Private gate events | `9dea57e` | `private/gate_events.jsonl`: one row per block with candidate link and measured values. Plain owner-only file, never the SQLite journal. |
+| Liquidity screen before research; volume limit 500k → 400k | this release | Was item 4. One daily whole-market table, 8 leads requested, best 5 tradeable kept. 30-day replay at 400k: 178 of 1,153 leads and 18 of 157 dossiers dropped; no run left with fewer than 2 leads. |
 | Weekly gate-pattern check (Fri 17:45 ET) | `9dea57e` | Silent unless a gate pattern recurs: share ≥40%, repeat symbol, per-stock counterfactual vs untraded baseline. |
 
 ## Open — ranked by expected impact
@@ -43,6 +44,11 @@ call before work starts (money, policy or trading behaviour).
   - (b) judge liquidity on consolidated dollar volume and anchor the limit to the last
     consolidated trade (the limit order already caps price).
 - **Note:** the 600 bps limit itself is a mandate value; changing it is a separate decision.
+- **Measured 2026-12-22:** of 91 IEX spread blocks in 30 days, 83 had consolidated (SIP)
+  quotes at the block time and all 83 were inside 600 bps (median 29). For names passing
+  the volume gate the IEX ask was a median 627 bps from the real ask; a 16-minute-old SIP
+  quote (free on the current plan) was within 150 bps in 40 of 45 cases. The IEX ask also
+  sets entry, stop and size, so removing only the spread check would be unsafe.
 
 ### 3. Give reviewers the inputs their rubric scores
 - **Why:** market regime, fundamental trajectory and valuation carry 25% (short) / 40%
@@ -54,12 +60,10 @@ call before work starts (money, policy or trading behaviour).
   code list.
 - **Keep:** the dual-model consensus rule and confidence threshold unchanged.
 
-### 4. Screen liquidity before research, not after
-- **Why:** 59 `liquidity_failed` blocks hit only 19 symbols, ~3 retries each (ENSG 7,
-  JSPR 6). Every dead lead costs a full research run. The first weekly gate check
-  independently flagged ENSG (3 separate candidates in 10 sessions).
-- **Do:** filter discovery leads on Massive EOD average volume and price (data already
-  pulled); skip cash-merger targets whose upside is capped by the deal price.
+### 4. Skip cash-merger targets before research
+- **Why:** upside is capped by the deal price. Left over from the liquidity screen
+  (shipped); frequency not yet measured.
+- **Do:** count merger targets among past leads first; add a check only if it is material.
 
 ### 5. Research system failures (~21% of meaningful radar fires)
 - **Why:** mainly `research_source_freshness_insufficient` (21) and discovery hitting

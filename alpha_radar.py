@@ -2202,6 +2202,7 @@ def live_research(cfg:dict[str,Any],intake:Callable[[dict[str,Any]],dict[str,Any
                     history_path=ROOT/'private'/'discovery_v2'/'history.json',
                     artifact_dir=ROOT/'private'/'discovery_v2'/'runs',
                     command_factory=lambda:research_subprocess_command('bot_room',max_turns=1,run_budget=45),
+                    liquidity_dir=ROOT/'private'/'liquidity_screen',
                 )
         except DiscoveryFailure as error:
             if error.reason.endswith('timeout'):raise ResearchFailure('research_scout_timeout') from error

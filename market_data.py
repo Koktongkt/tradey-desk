@@ -102,6 +102,25 @@ def synchronized_completed_close_prices(symbol: str, now_ms: int | None = None) 
     raise RuntimeError("massive_synchronized_prices_unavailable")
 
 
+def grouped_daily_closes(session_date: dt.date) -> dict[str, list[float]] | None:
+    """Whole-market ``{ticker: [close, volume]}`` for one session; None if unpublished."""
+    query = urllib.parse.urlencode({"adjusted": "true"})
+    payload = _massive_json(f"https://api.massive.com/v2/aggs/grouped/locale/us/market/stocks/{session_date.isoformat()}?{query}")
+    if not isinstance(payload, dict) or payload.get("status") not in {"OK", "DELAYED"}:
+        return None
+    out = {}
+    for row in payload.get("results") or []:
+        if not isinstance(row, dict) or not isinstance(row.get("T"), str):
+            continue
+        close, volume, stamp = (row.get(key) for key in ("c", "v", "t"))
+        if not all(isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x) for x in (close, volume, stamp)):
+            continue
+        if close <= 0 or volume < 0 or dt.datetime.fromtimestamp(stamp / 1000, ZoneInfo("America/New_York")).date() != session_date:
+            continue
+        out[row["T"]] = [float(close), float(volume)]
+    return out or None
+
+
 def consolidated_daily_bars(symbol: str, now_ms: int | None = None) -> list[dict[str, float | int]]:
     normalized = symbol.upper()
     if not re.fullmatch(r"[A-Z]{1,6}", normalized):
