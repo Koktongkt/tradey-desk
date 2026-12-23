@@ -8,6 +8,7 @@ from datetime import date
 import json
 import re
 
+from . import activity
 from .store import compact
 from .types import aware_timestamp, money
 
@@ -216,6 +217,7 @@ def daily_notification(report: dict) -> str:
         if not corroborated or quantity is None or Decimal(quantity) < 0 or position.get('horizon_status') not in ('active', 'horizon_expired'):
             gaps.add('position ownership, quantity or horizon records')
     lines.append('Open positions: ' + ('; '.join(positions) if positions else 'none observed') + '.')
+    lines += ['', *activity.render(_dict(report.get('portfolio')).get('autotrader_activity')), '']
     developments = []
     thesis = _rows(report.get('thesis'))
     for row in thesis:
@@ -243,7 +245,7 @@ def daily_notification(report: dict) -> str:
         lines.append('Verified $10,000 strategy marked equity: $' + safe['strategy']['marked_equity'] + '.')
     if safe['strategy']['inception_return'] is not None:
         lines.append('Verified strategy inception return (fraction): ' + safe['strategy']['inception_return'] + '.')
-    lines.append('Monitoring only; no trading action taken.')
+    lines.append('This watchdog only monitors; it never places trades.')
     return '\n'.join(lines)
 
 

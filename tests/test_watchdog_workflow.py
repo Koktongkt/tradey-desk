@@ -769,6 +769,22 @@ class DailyWorkflowTests(WorkflowCase):
         self.assertIn('2026-10-07T20:15', stamped['completed_at'])
         self.assertNotIn('2026-10-07T14:00', stamped['completed_at'])
 
+    def test_daily_commits_autotrader_activity_for_the_session(self):
+        from watchdog.cli import run_watchdog
+        result = run_watchdog('daily', self.root, self.output_root, self.adapters(), DAILY_NOW)
+        self.assertEqual(result['status'], 'ok')
+        value = read_report(self.db)['portfolio']['autotrader_activity']
+        self.assertEqual((0, 20), (value['runs'], value['expected']))
+
+    def test_activity_failure_never_blocks_the_daily_safety_report(self):
+        from unittest.mock import patch
+        from watchdog.cli import run_watchdog
+        with patch('watchdog.activity.summarize', side_effect=RuntimeError('boom')):
+            result = run_watchdog('daily', self.root, self.output_root, self.adapters(), DAILY_NOW)
+        self.assertEqual(result['status'], 'ok')
+        self.assertTrue(result['completion_marker'])
+        self.assertIsNone(read_report(self.db)['portfolio']['autotrader_activity'])
+
     def test_completion_marker_only_after_successful_report_commit(self):
         from watchdog.cli import run_watchdog
         def broken_install(db):

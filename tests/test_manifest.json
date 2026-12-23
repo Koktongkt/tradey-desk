@@ -118,6 +118,7 @@
    "test_three_runtime",
    "test_w2_w4",
    "test_watchdog_forward_lineage",
+   "test_watchdog_activity",
    "test_watchdog_notifications",
    "test_watchdog_reports",
    "test_watchdog_strategy_baseline",

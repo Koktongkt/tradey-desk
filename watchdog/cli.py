@@ -373,6 +373,13 @@ def _run_locked(mode, root, output_root, adapters, now, budget, before, smoke, c
     portfolio = {'exposure': exposure}
     thesis_rows = []
     if mode == 'daily':
+        from . import activity
+        # Informational only: a failure here must never withhold safety monitoring.
+        try:
+            portfolio['autotrader_activity'] = activity.summarize(
+                snapshot, next((row for row in broker.sessions if row.get('date') == session_date), None))
+        except Exception:
+            portfolio['autotrader_activity'] = None
         budget.check('active')
         prior = [dict(strategy=row.get('strategy'), account=row.get('account'))
                  for row in read_portfolio_history(db)]

@@ -22,6 +22,7 @@ import os
 from pathlib import Path
 import sqlite3
 
+from . import activity
 from .types import RunObservation, aware_timestamp
 
 SCHEMA = '''
@@ -72,7 +73,7 @@ actual research decisions shadow research_outcomes decision_outcomes shadow_outc
 horizon_sessions dated_at forward_return excess traded return_1s_pct return_3s_pct return_5s_pct return_10s_pct
 spy_return_1s_pct spy_return_3s_pct spy_return_5s_pct spy_return_10s_pct excess_1s_pct excess_3s_pct excess_5s_pct excess_10s_pct
 strategy_baseline account_baseline opening_positions inception_at adjustments average_price_precision
-activity_id broker_order_id side price timestamp amount ratio flow_coverage date_basis timezone quantum rounding mark_at
+autotrader_activity activity_id broker_order_id side price timestamp amount ratio flow_coverage date_basis timezone quantum rounding mark_at
 '''.split())
 
 
@@ -101,6 +102,8 @@ def compact(value: Any) -> Any:
             elif k == 'average_price_precision' and isinstance(v, dict):
                 result[k] = {identity: {field: compact(row[field]) for field in ('quantum', 'rounding', 'provenance') if field in row}
                     for identity, row in v.items() if isinstance(identity, str) and isinstance(row, dict)}
+            elif k == 'autotrader_activity':
+                result[k] = activity.sanitize(v)
             elif k == 'approved':
                 result[k] = False  # proposals never acquire authority on persistence
             elif k in {'fact', 'summary', 'description'} and isinstance(v, str):

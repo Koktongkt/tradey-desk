@@ -61,6 +61,13 @@ explicit backup/recovery decision, not an automatic downgrade or deletion.
   After successful installation, retries emit the exact daily run's summary once,
   while immediate conditions continue to use the newest report across modes.
   This split applies only after policy activation; schema 1 is unchanged.
+- The daily summary includes the session's autotrader activity (`watchdog/activity.py`),
+  read from the saved decision, order and trade records only: no extra broker or model
+  call. Only journaled broker-confirmed fills count as bought or sold. Recorded runs are
+  compared with the versioned schedule and the session's actual close, so a missed run is
+  not a quiet day. Incomplete or malformed records render as "unavailable". A failure in
+  this section never withholds safety alerts, and it is never projected publicly. It is a
+  snapshot at the daily run; later records do not amend that day's message.
 
 ## Evidence and crash semantics
 
