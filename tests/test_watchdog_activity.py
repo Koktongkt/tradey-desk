@@ -89,7 +89,7 @@ class ActivityTests(unittest.TestCase):
         out = text(snapshot(
             [run('2026-12-22T14:38:00Z', 'trade_filled', None, symbol='ABC')],
             [order('2026-12-22T14:38:00Z', 'placed'), order('2026-12-22T14:39:00Z', 'filled')],
-            [fill('2026-12-22T14:39:00Z', 'BUY', 'ABC', 10.0),
+            [dict(fill('2026-12-22T14:39:00Z', 'BUY', 'ABC', 10.0), client_order_id='tradey-1'),
              fill('2026-12-22T20:38:44.482155889Z', 'SELL', 'ZETA', 11.0, 'time_stop'),
              fill('2026-12-22T19:00:00Z', 'SELL', 'ONE', 1.0, 'protective_stop')]))
         self.assertIn('Autotrader: 1 bought, 2 sold', out)
@@ -154,6 +154,27 @@ class ActivityTests(unittest.TestCase):
         row = fill('2026-12-22T14:39:00Z', 'BUY', 'ABC', 10)
         del row['status']
         self.assertIn('unavailable', text(snapshot([run('2026-12-22T14:38:00Z')], trades=[row])))
+
+    def test_each_filled_order_needs_its_own_journal_entry(self):
+        audit = [run('2026-12-22T14:38:00Z')]
+        orders = [order('2026-12-22T14:39:00Z', 'filled', ref) for ref in ('a', 'b')]
+        one = dict(fill('2026-12-22T14:39:00Z', 'BUY', 'ABC', 10), client_order_id='a')
+        self.assertIn('unavailable', text(snapshot(audit, orders, [one])))
+        self.assertIn('Bought: ABC, 20 shares', text(snapshot(audit, orders, [one, dict(one, client_order_id='b')])))
+
+    def test_audited_buy_fill_without_any_record_is_unavailable(self):
+        audit = [run('2026-12-22T14:38:00Z', 'trade_filled', None, action='BUY', symbol='ABC')]
+        self.assertIn('unavailable', text(snapshot(audit)))
+
+    def test_open_order_without_an_identity_is_unavailable(self):
+        row = order('2026-12-22T14:38:00Z', 'placed')
+        del row['client_order_id']
+        self.assertIn('unavailable', text(snapshot([run('2026-12-22T14:38:00Z')], [row])))
+
+    def test_unrelated_sale_minutes_before_does_not_hide_a_submitted_exit(self):
+        audit = [run('2026-12-22T20:38:43Z', 'exit_submitted', 'time_stop', symbol='ABC')]
+        stop = fill('2026-12-22T20:35:00Z', 'SELL', 'ABC', 5, 'protective_stop')
+        self.assertIn('Waiting to fill: ABC (sell)', text(snapshot(audit, trades=[stop])))
 
     def test_retry_in_one_slot_cannot_hide_a_missed_slot(self):
         out = text(snapshot([run('2026-12-22T14:38:10Z'), run('2026-12-22T14:39:30Z')]))

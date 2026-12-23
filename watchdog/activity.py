@@ -102,19 +102,26 @@ def _waiting(orders, runs, sales):
     latest, quantities = {}, {}
     for row in orders:
         ref = row.get('client_order_id')
-        if row.get('action') != 'BUY' or not isinstance(ref, str):
+        if row.get('action') != 'BUY':
+            continue
+        if not isinstance(ref, str):
+            if row.get('status') in OPEN_ORDER:
+                raise ValueError('open order without identity')
             continue
         latest[ref] = row
         quantities[ref] = row.get('quantity') or quantities.get(ref)
     waiting = [dict(side='buy', symbol=_symbol(row.get('symbol')), quantity=_quantity(quantities[ref]),
                     confirmed=row['status'] not in UNCONFIRMED)
                for ref, row in latest.items() if row.get('status') in OPEN_ORDER]
-    submitted = {_symbol(row.get('symbol')): aware_timestamp(row['timestamp'])
-                 for row in runs if row.get('decision') == 'exit_submitted'}
+    submitted = {_symbol(row.get('symbol')): row for row in runs if row.get('decision') == 'exit_submitted'}
+
+    def resolved(symbol, exit_run):
+        at = aware_timestamp(exit_run['timestamp'])
+        return any(row['symbol'] == symbol and aware_timestamp(row['timestamp'])
+                   >= (at - AUDIT_LAG if row.get('exit_reason') == exit_run.get('reason') else at) for row in sales)
+
     return waiting + [dict(side='sell', symbol=symbol, quantity=None, confirmed=True)
-                      for symbol, at in submitted.items()
-                      if not any(row['symbol'] == symbol and aware_timestamp(row['timestamp']) >= at - AUDIT_LAG
-                                 for row in sales)]
+                      for symbol, exit_run in submitted.items() if not resolved(symbol, exit_run)]
 
 
 def summarize(snapshot, session):
@@ -137,10 +144,13 @@ def summarize(snapshot, session):
                    for row in runs} - {None}
         fills = today('trade_journal.jsonl')
         orders = today('order_ledger.jsonl')
-        journaled = {row.get('symbol') for row in fills if row.get('action') == 'BUY'}
-        if any(row.get('status') != 'filled' for row in fills) or any(
-                row.get('action') == 'BUY' and row.get('status') == 'filled' and row.get('symbol') not in journaled
-                for row in orders):
+        bought = [row for row in fills if row.get('action') == 'BUY']
+        journaled, held = {row.get('client_order_id') for row in bought}, {row.get('symbol') for row in bought}
+        if (any(row.get('status') != 'filled' for row in fills)
+                or any(row.get('action') == 'BUY' and row.get('status') == 'filled'
+                       and row.get('client_order_id') not in journaled for row in orders)
+                or any(row.get('decision') == 'trade_filled' and row.get('action') == 'BUY'
+                       and row.get('symbol') not in held for row in runs)):
             return None  # contradictory records are not proof of a quiet day
         totals = {}
         for row in fills:
