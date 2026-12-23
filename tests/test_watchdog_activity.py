@@ -40,6 +40,10 @@ def text(snap, session=FULL):
     return '\n'.join(activity.render(activity.summarize(snap, session)))
 
 
+FULL_DAY = [run(f'2026-12-22T{hour}:{minute}:05Z') for hour in range(14, 21) for minute in (18, 38, 58)
+            if (hour, minute) != (14, 18)]
+
+
 class ActivityTests(unittest.TestCase):
     def test_quiet_day_reports_reviews_and_grouped_reasons(self):
         out = text(snapshot(
@@ -51,7 +55,7 @@ class ActivityTests(unittest.TestCase):
              run('2026-12-22T17:38:19Z', reason='whole_share_unaffordable')],
             [rejected('2026-12-22T14:58:38Z', 'TT', 'model_disagreement'),
              rejected('2026-12-22T15:38:39Z', 'EFOR', 'consensus_hold')]))
-        self.assertIn('Autotrader: no trades today', out)
+        self.assertIn('Autotrader: no trades recorded', out)
         self.assertIn('Bought: none · Sold: none · Waiting to fill: none', out)
         self.assertIn('Reviewed and declined: 2', out)
         self.assertIn('• Reviewers disagreed: TT', out)
@@ -73,7 +77,7 @@ class ActivityTests(unittest.TestCase):
     def test_no_recorded_runs_is_not_reported_as_a_quiet_day(self):
         out = text(snapshot())
         self.assertIn('Runs: 0 of 20 recorded — 20 missing', out)
-        self.assertNotIn('no trades today', out)
+        self.assertNotIn('no trades', out)
         self.assertIn('Autotrader: no runs recorded', out)
 
     def test_only_confirmed_fills_count_and_other_sessions_are_excluded(self):
@@ -176,6 +180,17 @@ class ActivityTests(unittest.TestCase):
         stop = fill('2026-12-22T20:35:00Z', 'SELL', 'ABC', 5, 'protective_stop')
         self.assertIn('Waiting to fill: ABC (sell)', text(snapshot(audit, trades=[stop])))
 
+    def test_missing_runs_soften_the_no_trades_headline(self):
+        self.assertIn('Autotrader: no trades recorded', text(snapshot([run('2026-12-22T14:38:00Z')])))
+        self.assertIn('Autotrader: no trades today', text(snapshot(FULL_DAY)))
+
+    def test_journaled_fill_is_not_also_waiting_but_a_partial_fill_is(self):
+        placed = [order('2026-12-22T14:38:00Z', 'placed')]
+        def bought(quantity):
+            return [dict(fill('2026-12-22T14:39:00Z', 'BUY', 'ABC', quantity), client_order_id='tradey-1')]
+        self.assertIn('Waiting to fill: none', text(snapshot(FULL_DAY, placed, bought(10))))
+        self.assertIn('Waiting to fill: ABC (buy, 10 shares)', text(snapshot(FULL_DAY, placed, bought(4))))
+
     def test_retry_in_one_slot_cannot_hide_a_missed_slot(self):
         out = text(snapshot([run('2026-12-22T14:38:10Z'), run('2026-12-22T14:39:30Z')]))
         self.assertIn('Runs: 1 of 20 recorded — 19 missing (plus 1 extra run)', out)
@@ -218,7 +233,7 @@ class ActivityReportTests(unittest.TestCase):
         value = activity.summarize(snapshot([run('2026-12-22T14:38:00Z')]), FULL)
         lines = daily_notification(self.stored(value)).split('\n')
         self.assertTrue(lines[1].startswith('Open positions:'))
-        self.assertEqual('Autotrader: no trades today', lines[3])
+        self.assertEqual('Autotrader: no trades recorded', lines[3])
         self.assertIn('Runs: 1 of 20 recorded — 19 missing', lines)
         self.assertTrue(any(line.startswith('Developments:') for line in lines))
 
