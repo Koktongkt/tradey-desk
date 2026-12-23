@@ -18,6 +18,8 @@ AUTOTRADER_CRON = '18,38,58 13-20 * * 1-5'  # cron/autotrader.schedule; hours co
 RUN_MINUTES = frozenset(int(minute) for minute in AUTOTRADER_CRON.split()[0].split(','))
 OPEN_ORDER = frozenset({'submission_started', 'submission_unknown', 'placed', 'new', 'accepted',
                         'pending_new', 'partially_filled', 'held'})
+UNCONFIRMED = frozenset({'submission_started', 'submission_unknown'})
+AUDIT_LAG = timedelta(minutes=5)  # a run is audited when it ends, so its own fill can carry an earlier time
 SYMBOL = re.compile(r'[A-Z]{1,6}(?:[.-][A-Z])?')
 UNPROVABLE = (ValueError, TypeError, KeyError, AttributeError, OverflowError)
 
@@ -85,17 +87,18 @@ def _category(row):
     return next((CATEGORY[token] for token in tokens if token in CATEGORY), 'safety')
 
 
-def _expected(open_at, close_at):
+def _slots(open_at, close_at):
     minutes = int((close_at - open_at).total_seconds() // 60)
-    return sum((open_at + timedelta(minutes=offset)).minute in RUN_MINUTES for offset in range(minutes))
+    times = (open_at + timedelta(minutes=offset) for offset in range(minutes))
+    return [at for at in times if at.minute in RUN_MINUTES]
 
 
 def _unique(values):
     return list(dict.fromkeys(values))
 
 
-def _waiting(orders, runs, trades):
-    """Entries whose latest saved state is open, plus submitted exits not yet confirmed."""
+def _waiting(orders, runs, sales):
+    """Entries whose latest saved state is open, plus submitted exits with no later confirmed sale."""
     latest, quantities = {}, {}
     for row in orders:
         ref = row.get('client_order_id')
@@ -103,11 +106,15 @@ def _waiting(orders, runs, trades):
             continue
         latest[ref] = row
         quantities[ref] = row.get('quantity') or quantities.get(ref)
-    waiting = [dict(side='buy', symbol=_symbol(row.get('symbol')), quantity=_quantity(quantities[ref]))
+    waiting = [dict(side='buy', symbol=_symbol(row.get('symbol')), quantity=_quantity(quantities[ref]),
+                    confirmed=row['status'] not in UNCONFIRMED)
                for ref, row in latest.items() if row.get('status') in OPEN_ORDER]
-    sold = {row['symbol'] for row in trades if row['side'] == 'sell'}
-    exits = _unique(_symbol(row.get('symbol')) for row in runs if row.get('decision') == 'exit_submitted')
-    return waiting + [dict(side='sell', symbol=symbol, quantity=None) for symbol in exits if symbol not in sold]
+    submitted = {_symbol(row.get('symbol')): aware_timestamp(row['timestamp'])
+                 for row in runs if row.get('decision') == 'exit_submitted'}
+    return waiting + [dict(side='sell', symbol=symbol, quantity=None, confirmed=True)
+                      for symbol, at in submitted.items()
+                      if not any(row['symbol'] == symbol and aware_timestamp(row['timestamp']) >= at - AUDIT_LAG
+                                 for row in sales)]
 
 
 def summarize(snapshot, session):
@@ -125,23 +132,32 @@ def summarize(snapshot, session):
         runs = [row for row in today('decision_audit.jsonl')
                 if row.get('mode') == 'autotrader' and row.get('reason') != 'outside_window'
                 and aware_timestamp(row['timestamp']) >= open_at]
+        slots = _slots(open_at, close_at)
+        covered = {max((slot for slot in slots if slot <= aware_timestamp(row['timestamp'])), default=None)
+                   for row in runs} - {None}
+        fills = today('trade_journal.jsonl')
+        orders = today('order_ledger.jsonl')
+        journaled = {row.get('symbol') for row in fills if row.get('action') == 'BUY'}
+        if any(row.get('status') != 'filled' for row in fills) or any(
+                row.get('action') == 'BUY' and row.get('status') == 'filled' and row.get('symbol') not in journaled
+                for row in orders):
+            return None  # contradictory records are not proof of a quiet day
         totals = {}
-        for row in today('trade_journal.jsonl'):
-            if row.get('status') != 'filled':
-                continue
+        for row in fills:
             side = {'BUY': 'buy', 'SELL': 'sell'}[row.get('action')]
             exit_reason = row.get('exit_reason') if side == 'sell' and row.get('exit_reason') in EXITS else None
             key = (side, _symbol(row.get('symbol')), exit_reason)
             totals[key] = totals.get(key, Decimal(0)) + Decimal(_quantity(row.get('quantity')))
         trades = [dict(side=side, symbol=symbol, reason=reason, quantity=_quantity(amount))
                   for (side, symbol, reason), amount in totals.items()]
-        rejected = [row for row in today('order_ledger.jsonl') if row.get('status') == 'rejected']
+        rejected = [row for row in orders if row.get('status') == 'rejected']
         counts = Counter(_category(row) for row in runs)
         delayed = _unique(_symbol(row['symbol']) for row in runs
                           if row.get('decision') == 'exit_deferred' and row.get('symbol'))
         return sanitize(dict(
-            runs=len(runs), expected=_expected(open_at, close_at), trades=trades,
-            waiting=_waiting(snapshot.streams['order_ledger.jsonl'], runs, trades),
+            runs=len(runs), covered=len(covered), expected=len(slots), trades=trades,
+            waiting=_waiting(snapshot.streams['order_ledger.jsonl'], runs,
+                             [row for row in fills if row.get('action') == 'SELL']),
             declined=[dict(code=code, count=counts[code], symbols=_unique(
                 _symbol(row.get('symbol')) for row in rejected
                 if row.get('symbol') and CATEGORY.get(str(row.get('reason'))) == code))
@@ -163,11 +179,12 @@ def sanitize(value):
 
     try:
         return dict(
-            runs=_count(value['runs']), expected=_count(value['expected']),
+            runs=_count(value['runs']), covered=_count(value['covered']), expected=_count(value['expected']),
             trades=[dict(side=side(row), symbol=_symbol(row['symbol']), quantity=_quantity(row['quantity']),
                          reason=row['reason'] if row['reason'] in EXITS else None) for row in value['trades']],
             waiting=[dict(side=side(row), symbol=_symbol(row['symbol']),
-                          quantity=None if row['quantity'] is None else _quantity(row['quantity']))
+                          quantity=None if row['quantity'] is None else _quantity(row['quantity']),
+                          confirmed=row['confirmed'] is True)
                      for row in value['waiting']],
             declined=groups(value['declined'], DECLINED), other=groups(value['other'], OTHER))
     except UNPROVABLE:
@@ -186,22 +203,34 @@ def _detail(row):
 
 
 def render(value):
-    """Fixed plain-English lines; saved text is never echoed."""
-    value = sanitize(value)
-    if value is None:
-        return ['Autotrader activity unavailable — saved records could not be verified.']
+    """Fixed plain-English lines; saved text is never echoed.
+
+    Never raises: the daily text is built in the transaction that reserves safety alerts.
+    """
+    try:
+        value = sanitize(value)
+        if value is not None:
+            return _lines(value)
+    except Exception:
+        pass
+    return ['Autotrader activity unavailable — saved records could not be verified.']
+
+
+def _lines(value):
     bought = [f"{row['symbol']}, {_shares(row['quantity'])}" for row in value['trades'] if row['side'] == 'buy']
     sold = [f"{row['symbol']}, {_shares(row['quantity'])}" + (f", {EXITS[row['reason']]}" if row['reason'] else '')
             for row in value['trades'] if row['side'] == 'sell']
-    waiting = [f"{row['symbol']} ({row['side']}" + (f", {_shares(row['quantity'])}" if row['quantity'] else '') + ')'
+    waiting = [f"{row['symbol']} ({row['side']}" + (f", {_shares(row['quantity'])}" if row['quantity'] else '')
+               + ('' if row['confirmed'] else ', not confirmed by broker') + ')'
                for row in value['waiting']]
     if bought or sold:
         headline = ', '.join(f'{len(rows)} {word}' for rows, word in ((bought, 'bought'), (sold, 'sold')) if rows)
     else:
         headline = 'no trades today' if value['runs'] else 'no runs recorded'
-    missing = value['expected'] - value['runs']
+    missing, extra = value['expected'] - value['covered'], value['runs'] - value['covered']
     lines = ['Autotrader: ' + headline,
-             f"Runs: {value['runs']} of {value['expected']} recorded" + (f' — {missing} missing' if missing > 0 else '')]
+             f"Runs: {value['covered']} of {value['expected']} recorded" + (f' — {missing} missing' if missing > 0 else '')
+             + (f" (plus {extra} extra run{'' if extra == 1 else 's'})" if extra > 0 else '')]
     listed = [f"{label}: {'; '.join(rows) or 'none'}" for label, rows in
               (('Bought', bought), ('Sold', sold), ('Waiting to fill', waiting))]
     lines += listed if bought or sold else [' · '.join(listed)]

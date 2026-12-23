@@ -148,6 +148,30 @@ class ActivityTests(unittest.TestCase):
         from watchdog.cli import CHECKOUT
         self.assertEqual((CHECKOUT / 'cron/autotrader.schedule').read_text().strip(), activity.AUTOTRADER_CRON)
 
+    def test_fill_missing_from_the_trade_journal_is_unavailable_not_no_trades(self):
+        snap = snapshot([run('2026-12-22T14:38:00Z')], [order('2026-12-22T14:39:00Z', 'filled')])
+        self.assertIn('unavailable', text(snap))
+        row = fill('2026-12-22T14:39:00Z', 'BUY', 'ABC', 10)
+        del row['status']
+        self.assertIn('unavailable', text(snapshot([run('2026-12-22T14:38:00Z')], trades=[row])))
+
+    def test_retry_in_one_slot_cannot_hide_a_missed_slot(self):
+        out = text(snapshot([run('2026-12-22T14:38:10Z'), run('2026-12-22T14:39:30Z')]))
+        self.assertIn('Runs: 1 of 20 recorded — 19 missing (plus 1 extra run)', out)
+        self.assertIn('Other runs: 2', out)
+
+    def test_earlier_sale_does_not_hide_a_later_unconfirmed_exit(self):
+        audit = [run('2026-12-22T20:38:43Z', 'exit_submitted', 'time_stop', symbol='ABC')]
+        early = fill('2026-12-22T15:00:00Z', 'SELL', 'ABC', 5, 'take_profit')
+        self.assertIn('Waiting to fill: ABC (sell)', text(snapshot(audit, trades=[early])))
+        just_before = fill('2026-12-22T20:38:40Z', 'SELL', 'ABC', 5, 'time_stop')
+        self.assertIn('Waiting to fill: none', text(snapshot(audit, trades=[early, just_before])))
+
+    def test_order_without_broker_confirmation_is_labelled(self):
+        for status in ('submission_started', 'submission_unknown'):
+            out = text(snapshot([run('2026-12-22T14:38:00Z')], [order('2026-12-22T14:38:00Z', status)]))
+            self.assertIn('Waiting to fill: ABC (buy, 10 shares, not confirmed by broker)', out)
+
     def test_every_counted_run_appears_exactly_once(self):
         decisions = [('blocked', 'model_disagreement'), ('blocked', 'liquidity_failed,spread_too_wide'),
                      ('order_placed', None), ('exit_submitted', 'time_stop'), ('completed', None), ('failed', None)]
@@ -189,6 +213,12 @@ class ActivityReportTests(unittest.TestCase):
 
     def test_report_without_activity_says_unavailable(self):
         self.assertIn('Autotrader activity unavailable', daily_notification(self.stored(None)))
+
+    def test_text_failure_cannot_escape_into_the_safety_alert_transaction(self):
+        from unittest.mock import patch
+        value = activity.summarize(snapshot([run('2026-12-22T14:38:00Z')]), FULL)
+        with patch('watchdog.activity._detail', side_effect=RuntimeError('boom')):
+            self.assertIn('Autotrader activity unavailable', daily_notification(self.stored(value)))
 
     def test_closing_line_does_not_deny_the_trades_listed_above_it(self):
         out = daily_notification(self.stored(None))
