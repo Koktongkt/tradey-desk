@@ -15,6 +15,7 @@
   "min_price_usd": 1,
   "min_average_volume": 400000,
   "liquidity_screen_enabled": true,
+  "review_context_enabled": true,
   "max_spread_bps": 600,
   "allowed_quote_feeds": [
     "alpaca_iex_trade_delayed_sip_spread"

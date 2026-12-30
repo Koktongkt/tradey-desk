@@ -1053,6 +1053,26 @@ def independent_reviews(bundle: dict[str, Any], cfg: dict[str, Any]) -> list[dic
         return [future.result() for future in futures]
 
 
+def add_review_context(bundle: dict[str, Any], candidate: dict[str, Any], snapshot: dict[str, Any], proposal: dict[str, Any], cfg: dict[str, Any], *, dry_run: bool) -> None:
+    """Give reviewers market, fundamental and valuation figures when all are available.
+
+    Best effort: any failure leaves the packet unchanged and never blocks a review.
+    """
+    try:
+        import review_context_source
+        context, status = review_context_source.gather(
+            proposal["symbol"], proposal["limit_price"], snapshot["captured_at"], cfg)
+        if context is not None:
+            bundle["review_context"] = context
+        if status != "disabled" and not dry_run:
+            from private_telemetry import append_private_row
+            append_private_row(ROOT, "private", "review_context.jsonl", {
+                "timestamp": utcnow(), "candidate_id": candidate.get("candidate_id"), "symbol": proposal["symbol"],
+                "proposal_hash": proposal["proposal_hash"], "status": status, "context": context})
+    except Exception:
+        pass
+
+
 def bridge_command(operation: str) -> list[str]:
     """Pin the client runtime and use an absolute uv path for cron contexts."""
     return broker_command(ROOT, operation, executable=broker_executable())
@@ -1861,6 +1881,7 @@ def _run_locked(args: argparse.Namespace) -> int:
         review_bundle=build_review_bundle(candidate,snapshot,proposal)
         if proof is not None:
             review_bundle["qualification"] = {"pending_entry_parents": len(proof.pending), "pending_reserved_notional_usd": str(proof.reserved), "max_pending_entry_parents": cfg["max_pending_entry_parents"], "cash_headroom_usd": str(pending_policy.cash_headroom(proof, snapshot)), "buying_power_reservation": "broker_available_net_not_subtracted_again"}
+        add_review_context(review_bundle,candidate,snapshot,proposal,cfg,dry_run=dry)
         reviews=independent_reviews(review_bundle,cfg)
     else:
         reviews=[{**review,"proposal_hash":proposal["proposal_hash"]} for review in reviews]

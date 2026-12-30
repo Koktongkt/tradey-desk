@@ -473,6 +473,13 @@ def refresh_liquidity_table()->None:
     except (OSError,subprocess.SubprocessError):pass
 
 
+def refresh_review_context()->None:
+    """Silent best effort: without it reviewers get the packet without context."""
+    if not DIAGNOSTICS_ENABLED:return  # real scheduled process only
+    try:subprocess.run([sys.executable,str(ROOT/"review_context_source.py"),"refresh"],cwd=ROOT,capture_output=True,timeout=250)
+    except (OSError,subprocess.SubprocessError):pass
+
+
 def main()->int:
     ap=argparse.ArgumentParser();ap.add_argument("mode",choices=["premarket","radar","autotrader","postclose","dashboard"]);a=ap.parse_args()
     if not scheduled_slot(a.mode):return 0
@@ -480,7 +487,7 @@ def main()->int:
     if not in_window(window):audit_result(a.mode,"schedule",0,"DECISION skipped outside_window");return 0
     daily=a.mode in {"premarket","postclose"}
     if daily and completed_today(a.mode):audit_result(a.mode,"schedule",0,"DECISION skipped already_completed");return 0
-    if a.mode=="premarket":refresh_liquidity_table()  # Catch up if the evening refresh missed.
+    if a.mode=="premarket":refresh_liquidity_table();refresh_review_context()  # Catch up if the evening refresh missed.
     if a.mode in {"premarket","radar"}:rc=execute([sys.executable,str(ROOT/"alpha_radar.py")],timeout_seconds=990,attempts=1,audit_mode=a.mode,audit_stage="research")
     elif a.mode=="autotrader":rc=execute([sys.executable,str(ROOT/"autotrader.py")],timeout_seconds=600,attempts=1,audit_mode=a.mode,audit_stage="execution")
     elif a.mode=="postclose":
@@ -488,7 +495,7 @@ def main()->int:
         if not rc:
             execute([sys.executable,str(ROOT/"shadow_calibration.py")],timeout_seconds=300,attempts=1)
             rc=execute([sys.executable,str(ROOT/"public_dashboard.py")],timeout_seconds=120,attempts=2,audit_mode=a.mode,audit_stage="dashboard_build")
-        refresh_liquidity_table()
+        refresh_liquidity_table();refresh_review_context()
     else:rc=execute(["bash",str(ROOT/"deploy_dashboard.sh")],timeout_seconds=300,attempts=1,audit_mode=a.mode,audit_stage="deployment")
     if daily and rc==0:mark_completed(a.mode)
     return rc

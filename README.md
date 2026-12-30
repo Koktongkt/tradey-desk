@@ -155,6 +155,22 @@ Replay of 275 research moments (Sep 8 – Dec 21, 2026): usable 90% versus 81% f
 quote; estimated ask never more than 68 bps from the real one, versus 12% of IEX asks more
 than 150 bps too high.
 
+## Reviewer context
+
+`review_context.py` computes trend, volume, SPY, sector, VIX, SEC growth and margin,
+and valuation figures from data public before the review. `review_context_source.py`
+fetches and caches them, and the autotrader adds them to both reviewers' packet as
+`review_context`. They never change the proposal, its hash or any safety gate.
+
+- All or nothing: if any feed fails, is stale or takes over 45 seconds, reviewers get
+  the packet without the block and the review goes ahead.
+- SPY, sector and VIX history is collected after the close, with a premarket catch-up,
+  because Massive allows about five requests a minute and the volume gate shares them.
+  A review spends at most two Massive requests, cached per stock and session.
+- `private/review_context.jsonl` records what reviewers were given, or why nothing was.
+- Turn it off with `"review_context_enabled": false`. Rebuild the market history with
+  `python review_context_source.py refresh` (about three minutes).
+
 ## Liquidity screen before research
 
 `liquidity_screen.py` drops leads the autotrader would refuse anyway, before any
