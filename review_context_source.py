@@ -37,13 +37,10 @@ class ContextUnavailable(RuntimeError):
 
 
 def session_stamp(milliseconds: int) -> int:
-    """New York midnight of a daily bar's session.
-
-    Massive stamps bars at that midnight or, since the 2026-12-07 session, at
-    21:00 the evening before. Twelve hours later is inside the session either way.
-    """
-    noon = dt.datetime.fromtimestamp(milliseconds / 1000, review_context.NY) + dt.timedelta(hours=12)
-    return int(noon.replace(hour=0, minute=0, second=0, microsecond=0).timestamp() * 1000)
+    """New York midnight of a daily bar's session."""
+    from broker_normalization import daily_bar_session
+    midnight = dt.datetime.combine(daily_bar_session(milliseconds), dt.time(), review_context.NY)
+    return int(midnight.timestamp() * 1000)
 
 
 class Feeds:

@@ -23,6 +23,15 @@ class BenchmarkTests(unittest.TestCase):
         self.assertEqual(result['coverage']['status'], 'complete')
         self.assertEqual(result['distributions']['status'], 'unverified')
 
+    def test_evening_before_stamps_keep_their_real_session(self):
+        from datetime import datetime
+        from zoneinfo import ZoneInfo
+        at = lambda *parts: int(datetime(*parts, tzinfo=ZoneInfo('America/New_York')).timestamp() * 1000)
+        payload = dict(status='OK', adjusted=True, results=[dict(t=at(2026, 9, 30, 21), c='100'), dict(t=at(2026, 10, 5, 21), c='102')])
+        with patch('market_data._massive_json', return_value=payload):
+            result = benchmark.load_benchmark('2026-10-01', '2026-10-06')
+        self.assertEqual([row['date'] for row in result['observations']], ['2026-10-01', '2026-10-06'])
+
     def test_loader_rejects_stale_dates_pagination_and_bad_prices(self):
         for payload in [dict(status='OK', adjusted=True, results=[dict(t=1790884800000, c='100')]),
                         dict(status='OK', adjusted=True, next_url='https://evil.invalid', results=[]),

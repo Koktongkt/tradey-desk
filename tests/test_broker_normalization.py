@@ -29,6 +29,14 @@ class BrokerNormalizationTests(unittest.TestCase):
         bars = norm.massive_daily_bars(raw)
         self.assertEqual(bars, [{"v": 100}, {"v": 300}])
 
+    def test_daily_bar_session_for_both_massive_stamp_styles(self):
+        from datetime import datetime
+        for stamp, expected in (((2026, 12, 4), "2026-12-04"), ((2026, 12, 6, 21), "2026-12-07"), ((2026, 12, 28, 21), "2026-12-29"),
+                                ((2026, 7, 1), "2026-07-01"), ((2026, 10, 1, 16), "2026-10-01"), ((2026, 3, 8), "2026-03-08"), ((2026, 11, 1, 21), "2026-11-02")):
+            with self.subTest(stamp=stamp):
+                ms = datetime(*stamp, tzinfo=norm.ZoneInfo("America/New_York")).timestamp() * 1000
+                self.assertEqual(norm.daily_bar_session(ms).isoformat(), expected)
+
     def test_average_volume_rejects_non_finite_values(self):
         self.assertIsNone(norm.average_volume([{"v": float("nan")}, {"v": float("inf")}]))
 

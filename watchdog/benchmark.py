@@ -8,6 +8,7 @@ from decimal import Decimal
 from urllib.parse import urlencode
 from zoneinfo import ZoneInfo
 import market_data
+from broker_normalization import daily_bar_session
 from .types import money
 from .accounting import _drawdown
 
@@ -68,8 +69,7 @@ def load_benchmark(start: str, end: str) -> dict:
             timestamp = money(bar['t'])
             if timestamp < 0 or timestamp != timestamp.to_integral_value():
                 raise ValueError('benchmark_timestamp_invalid')
-            instant = datetime.fromtimestamp(int(timestamp // 1000), timezone.utc)
-            session = instant.astimezone(ZoneInfo('America/New_York')).date().isoformat()
+            session = daily_bar_session(int(timestamp)).isoformat()
             value = money(bar['c'])
             if not start <= session <= end or value <= 0 or session in seen:
                 raise ValueError('benchmark_price_invalid')

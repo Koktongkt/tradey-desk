@@ -1,7 +1,7 @@
 """Pure normalization helpers for nested Alpaca MCP responses."""
 from __future__ import annotations
 
-from datetime import datetime, time, timedelta, timezone
+from datetime import date, datetime, time, timedelta, timezone
 from decimal import ROUND_HALF_UP, Decimal
 import math
 from typing import Any
@@ -163,6 +163,16 @@ def massive_daily_bars(value: Any) -> list[dict[str, Any]]:
     return [bar for bar in results if isinstance(bar, dict)] if isinstance(results, list) else []
 
 
+def daily_bar_session(timestamp_ms: float) -> date:
+    """New York session of a Massive per-ticker daily bar.
+
+    Bars are stamped at that session's midnight or, since the 2026-12-07 session,
+    at 21:00 the evening before; no session's own stamp falls that late.
+    """
+    stamp = datetime.fromtimestamp(timestamp_ms / 1000, ZoneInfo("America/New_York"))
+    return stamp.date() + timedelta(days=1) if stamp.hour >= 21 else stamp.date()
+
+
 def completed_session_average_volume(bars: list[dict[str, Any]], now_ms: int | None = None) -> float | None:
     """Average only completed sessions, excluding today's partial daily bar."""
     current_ms = now_ms if now_ms is not None else int(datetime.now(timezone.utc).timestamp() * 1000)
@@ -174,7 +184,7 @@ def completed_session_average_volume(bars: list[dict[str, Any]], now_ms: int | N
         timestamp = bar.get("t")
         if not isinstance(timestamp, (int, float)):
             continue
-        bar_date = datetime.fromtimestamp(timestamp / 1000, timezone.utc).astimezone(market_tz).date()
+        bar_date = daily_bar_session(timestamp)
         if bar_date < market_now.date() or (bar_date == market_now.date() and current_session_complete):
             completed.append(bar)
     return average_volume(completed)

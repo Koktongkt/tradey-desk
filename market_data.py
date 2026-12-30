@@ -12,7 +12,7 @@ from research_budget import remaining, read_http_response, raise_if_expired_time
 from enrichment_diagnostics import span, traced
 from zoneinfo import ZoneInfo
 
-from broker_normalization import average_volume, massive_daily_bars
+from broker_normalization import average_volume, daily_bar_session, massive_daily_bars
 from mcp_config_process import read_mcp_env_process
 
 
@@ -143,7 +143,7 @@ def consolidated_daily_bars(symbol: str, now_ms: int | None = None) -> list[dict
         if not all(not isinstance(value, bool) and isinstance(value, (int, float)) and math.isfinite(value) for value in values):
             continue
         timestamp = int(bar["t"])
-        bar_date = dt.datetime.fromtimestamp(timestamp / 1000, dt.timezone.utc).astimezone(ZoneInfo("America/New_York")).date()
+        bar_date = daily_bar_session(timestamp)
         if bar_date > market_now.date() or (bar_date == market_now.date() and not current_complete):
             continue
         completed.append({

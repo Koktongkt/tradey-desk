@@ -186,6 +186,21 @@ class MarketDataTests(unittest.TestCase):
             {"open": 102.0, "high": 103.0, "low": 101.0, "close": 102.5, "volume": 100.0, "timestamp": 1788177600000},
         ])
 
+    def test_unfinished_session_stamped_the_evening_before_is_not_complete(self):
+        # Massive's per-ticker bars are stamped 21:00 New York the evening before since 2026-12-07.
+        ny = market_data.ZoneInfo("America/New_York")
+        at = lambda *parts: int(market_data.dt.datetime(*parts, tzinfo=ny).timestamp() * 1000)
+        row = lambda stamp, close: {"o": close, "h": close, "l": close, "c": close, "v": close, "t": stamp}
+        payload = {"status": "DELAYED", "results": [
+            row(at(2026, 12, 28, 21), 3), row(at(2026, 12, 27, 21), 2), row(at(2026, 12, 4), 1)]}
+        with patch("market_data._massive_json", return_value=payload):
+            during = market_data.consolidated_daily_bars("SPY", now_ms=at(2026, 12, 29, 11))
+            after = market_data.consolidated_daily_bars("SPY", now_ms=at(2026, 12, 29, 16, 20))
+            volume = market_data.consolidated_average_volume("SPY", now_ms=at(2026, 12, 29, 11))
+        self.assertEqual([bar["close"] for bar in during], [1.0, 2.0])
+        self.assertEqual([bar["close"] for bar in after], [1.0, 2.0, 3.0])
+        self.assertEqual(volume, 1.5)
+
 
 if __name__ == "__main__":
     unittest.main()
