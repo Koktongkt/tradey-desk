@@ -20,7 +20,7 @@
    "test_execution_policy",
    "test_managed_reconciliation",
    "test_market_data",
-   "test_liquidity_screen",
+   "test_liquidity_screen", "test_review_context",
    "test_entry_quote",
    "test_radar_notifications",
    "test_research_memory_keys",
