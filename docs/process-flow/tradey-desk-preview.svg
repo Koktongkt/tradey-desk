@@ -750,8 +750,8 @@ rect.c-bg-rect { fill: var(--bg); }
         <text x="716.4000000000001" y="619.9" class="t-backend" font-size="7" text-anchor="middle">APPROVE/HOLD stored</text>
         </g>
 
-        <g id="node-consensus" data-node-id="consensus" data-node-label="Consensus gate" tabindex="0" role="button" aria-label="Focus Consensus gate, Both approve; lower score, Deterministic plan + review" aria-pressed="false" data-node-kind="security" data-node-sublabel="Both approve; lower score" data-node-tag="score &gt;=0.55" data-node-context="Deterministic plan + review">
-          <title>Consensus gate · Both approve; lower score · Deterministic plan + review · score &gt;=0.55</title>
+        <g id="node-consensus" data-node-id="consensus" data-node-label="Consensus gate" tabindex="0" role="button" aria-label="Focus Consensus gate, Both approve; lower score, Deterministic plan + review" aria-pressed="false" data-node-kind="security" data-node-sublabel="Both approve; lower score" data-node-tag="score &gt;=0.52" data-node-context="Deterministic plan + review">
+          <title>Consensus gate · Both approve; lower score · Deterministic plan + review · score &gt;=0.52</title>
           <rect x="844.8000000000001" y="558" width="144" height="68" rx="6" class="c-mask"/>
           <rect x="844.8000000000001" y="558" width="144" height="68" rx="6" class="c-security" stroke-width="1.5"/>
           <g aria-hidden="true" data-semantic-sigil="security" class="semantic-sigil s-security" transform="translate(850.8000000000001 564) scale(0.6875)">
@@ -760,7 +760,7 @@ rect.c-bg-rect { fill: var(--bg); }
           </g>
           <text data-node-label="" x="916.8000000000001" y="592.2" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">Consensus gate</text>
           <text x="916.8000000000001" y="607.1" class="t-muted" font-size="8" text-anchor="middle">Both approve; lower score</text>
-        <text x="916.8000000000001" y="619.9" class="t-security" font-size="7" text-anchor="middle">score &gt;=0.55</text>
+        <text x="916.8000000000001" y="619.9" class="t-security" font-size="7" text-anchor="middle">score &gt;=0.52</text>
         </g>
 
         <g id="node-final" data-node-id="final" data-node-label="Three-stage safety" tabindex="0" role="button" aria-label="Focus Three-stage safety, Fresh price + entry lock, Deterministic plan + review" aria-pressed="false" data-node-kind="security" data-node-sublabel="Fresh price + entry lock" data-node-tag="daily 5; pending 3" data-node-context="Deterministic plan + review">

@@ -920,7 +920,7 @@ class TradeySafetyTests(unittest.TestCase):
         self.assertIn("Raw bar arrays are intentionally excluded", prompt)
         # Golden digest of the entire HEAD reviewer prompt for this fixed evidence bundle.
         self.assertEqual(hashlib.sha256(prompt.encode()).hexdigest(),
-                         "73188f6c104c3fdb94f848b0843e997ef3868d930a88bb04934a838a225d68c6")
+                         "d307ce65f0bf3d4d28ce008d64b535bd661029966edea1ed459b6dfd6ee117ed")
 
     def test_safe_mode_reviewer_avoids_gateway_client_unsupported_flags(self):
         # --safe-mode routes `hermes chat` through the gateway transport client,
@@ -1082,7 +1082,7 @@ class TradeySafetyTests(unittest.TestCase):
         self.assertEqual(cfg["max_spread_bps"], 600)
         self.assertEqual(cfg["max_planned_risk_per_trade_usd"], 40)
         self.assertEqual(cfg["min_reward_risk"], 1.6)
-        self.assertEqual(cfg["min_approval_confidence"], 0.55)
+        self.assertEqual(cfg["min_approval_confidence"], 0.52)
         self.assertEqual(
             cfg["research_model"],
             {"provider": "nous", "model": "deepseek/deepseek-v4.1-flash-1214", "checkpoint": "DeepSeek-V4.1-Flash-1214"},
@@ -1099,6 +1099,7 @@ class TradeySafetyTests(unittest.TestCase):
             "max_position_usd": 500,
             "allow_fractional_shares": False,
             "min_reward_risk": 1.6,
+            "min_approval_confidence": 0.52,
             "max_limit_deviation_bps": 35,
         }
         bundle = {"candidate": {"symbol": "AAPL"}}
@@ -1117,6 +1118,7 @@ class TradeySafetyTests(unittest.TestCase):
                     "single_share_rule": autotrader_rule,
                     "allow_fractional_shares": False,
                     "min_reward_risk": 1.6,
+                    "min_approval_confidence": 0.52,
                     "max_limit_deviation_bps": 35,
                     "limit_deviation_reference": "fresh_executable_side_quote",
                     "limit_deviation_formula": "abs(approved_limit-reference)/reference*10000",

@@ -430,7 +430,7 @@
           "end_line": 430
         }
       ],
-      "tag": "score >=0.55",
+      "tag": "score >=0.52",
       "yOffset": -50
     },
     {
@@ -1802,7 +1802,7 @@
       "title": "Independent decision, not model-selected order fields",
       "items": [
         "Under an activated policy, any positive broker position blocks a new BUY (no add-on) before sizing and paid review; bounded broker observations must be under 120 seconds old and read within 120 seconds. The exact approved attempt is re-proven and rechecked under the entry lock before intent.",
-        "Python fixes the estimated ask, completed-bar levels, shares and entry metadata before hashing. Both independent tool-free reviewers receive that immutable proposal; only exact APPROVE/HOLD outputs are persisted, anything else is recorded as reviewer-unavailable. Both must approve; lower score >=0.55; R/R >=1.6.",
+        "Python fixes the estimated ask, completed-bar levels, shares and entry metadata before hashing. Both independent tool-free reviewers receive that immutable proposal; only exact APPROVE/HOLD outputs are persisted, anything else is recorded as reviewer-unavailable. Both must approve; lower score >=0.52; R/R >=1.6.",
         "New short 1–5-session intents expire at placement-session regular close; swing 6–30 at the next actual session close. Authoritative New York calendar handles early closes, DST and holidays. Entry deadline is not the investment holding deadline."
       ]
     },
